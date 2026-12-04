@@ -1,0 +1,13 @@
+Automated Code Signature
+Copyright 2026 Andreas Lucas
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+Unless otherwise noted, this license covers the project's original source
+code, documentation, scripts, infrastructure definitions, tests and original
+project assets.
+
+Third-party software, dependencies, container base images, scanner engines,
+rule sets and other separately attributed materials retain their respective
+licenses, copyrights and notices. This project's license does not relicense
+those materials.

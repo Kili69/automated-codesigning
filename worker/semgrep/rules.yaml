@@ -1,0 +1,58 @@
+rules:
+  - id: python-dynamic-code
+    languages: [python]
+    severity: ERROR
+    message: Dynamische Codeausfuehrung pruefen; keine unvertrauenswuerdigen Eingaben ausfuehren.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: python-shell
+    languages: [python]
+    severity: ERROR
+    message: Shell-Aufruf pruefen; Argumentlisten ohne Shell bevorzugen.
+    pattern-either:
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+  - id: python-deserialization
+    languages: [python]
+    severity: ERROR
+    message: Unsichere Deserialisierung pruefen; nur vertrauenswuerdige Daten verarbeiten.
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: yaml.unsafe_load(...)
+  - id: java-process
+    languages: [java]
+    severity: WARNING
+    message: Externe Prozessausfuehrung und die Herkunft ihrer Argumente pruefen.
+    pattern-either:
+      - pattern: Runtime.getRuntime().exec(...)
+      - pattern: new ProcessBuilder(...)
+  - id: java-deserialization
+    languages: [java]
+    severity: WARNING
+    message: Java-Deserialisierung pruefen; ObjectInputFilter und vertrauenswuerdige Eingaben sicherstellen.
+    pattern: (ObjectInputStream $STREAM).readObject(...)
+  - id: javascript-dynamic-code
+    languages: [javascript]
+    severity: ERROR
+    message: Dynamische Codeausfuehrung pruefen; keine unvertrauenswuerdigen Eingaben ausfuehren.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: Function(...)
+  - id: javascript-shell
+    languages: [javascript]
+    severity: ERROR
+    message: Shell-Aufruf pruefen; execFile oder spawn ohne Shell bevorzugen.
+    pattern-either:
+      - pattern: child_process.exec(...)
+      - pattern: child_process.execSync(...)
+      - pattern: require('child_process').exec(...)
+      - pattern: require('child_process').execSync(...)
+  - id: javascript-tls-disabled
+    languages: [javascript]
+    severity: ERROR
+    message: TLS-Zertifikatspruefung nicht deaktivieren.
+    pattern: "rejectUnauthorized: false"

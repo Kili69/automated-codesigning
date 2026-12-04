@@ -1,0 +1,9 @@
+.git
+.azure
+.env*
+node_modules
+test
+dist/test
+public
+*.zip
+*.log

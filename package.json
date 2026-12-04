@@ -1,0 +1,41 @@
+{
+  "name": "automated-codesigning-starter",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Automated Code signature: auditierte Analyse, Freigabe und Signierung von PowerShell-, Python-, Java- und JavaScript-Dateien in Azure",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/build-version.mjs && esbuild src/browser/pilot.ts src/browser/language.ts --bundle --format=esm --platform=browser --outdir=dist/public && node -e \"require('node:fs').copyFileSync('public/yeti-logo.png', 'dist/public/yeti-logo.png')\"",
+    "start": "node --env-file-if-exists=.env dist/src/server.js",
+    "test": "npm run build && node --test dist/test/app.test.js dist/test/cloud.test.js dist/test/authorization.test.js dist/test/static-analysis.test.js dist/test/worker-events.test.js dist/test/worker-settings.test.js dist/test/scanner-updates.test.js dist/test/assessment.test.js dist/test/audit-results.test.js dist/test/access-policy.test.js dist/test/audit-retention.test.js dist/test/certificates.test.js dist/test/detached-signing.test.js dist/test/algorithms.test.js dist/test/certificate-binding.test.js dist/test/timestamp.test.js test/version.test.mjs test/package.test.mjs",
+    "test:semgrep": "npm run build && node --test test/semgrep.test.mjs",
+    "test:pssa": "pwsh -NoLogo -NoProfile -File test/powershell-analysis.test.ps1",
+    "test:signing": "npm run build && pwsh -NoLogo -NoProfile -NonInteractive -File test/authenticode.test.ps1",
+    "test:gitleaks": "npm run build && node --test test/gitleaks.test.mjs",
+    "hooks:install": "node scripts/install-hooks.mjs",
+    "package": "node scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@azure/identity": "^4.13.0",
+    "@azure/storage-blob": "^12.29.0",
+    "@azure/storage-queue": "^12.32.0",
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "jose": "^6.1.0",
+    "nodemailer": "^10.6.1",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.3",
+    "@types/node": "^24.0.0",
+    "@types/nodemailer": "^8.0.2",
+    "esbuild": "^0.25.0",
+    "fflate": "^0.8.2",
+    "typescript": "^5.9.3"
+  }
+}

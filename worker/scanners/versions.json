@@ -1,0 +1,5 @@
+{
+  "PSScriptAnalyzer": "1.25.0",
+  "Semgrep": "1.184.0",
+  "Gitleaks": "8.30.1"
+}

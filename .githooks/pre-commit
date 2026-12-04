@@ -1,0 +1,13 @@
+#!/bin/sh
+# Pre-commit hook (activated with: npm run hooks:install).
+# 1. Set the application version for this commit and stage src/version.ts.
+# 2. Run all tests; a failure aborts the commit.
+# 3. Create the installation package installationpackage/ from the tested build.
+set -e
+node scripts/update-version.mjs
+if [ -f scripts/build-package.mjs ]; then
+  # Git exports index/repository variables to hooks; remove them so that tests creating their own
+  # temporary repositories cannot touch this repository's index.
+  env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE -u GIT_PREFIX npm test
+  node scripts/build-package.mjs --skip-build
+fi

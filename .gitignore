@@ -1,0 +1,13 @@
+.copilot-azure/
+node_modules/
+dist/
+coverage/
+/infra/analysis.json
+/.azure/
+/.vscode/
+/Code_Signing_Automation_MVP_Azure_DevOps 1.pdf
+.env
+.env.*
+!.env.example
+!.env.sample
+/installationpackage/

@@ -1,0 +1,20 @@
+@export()
+func resourceNames(baseName string, suffix string) object => {
+  app: 'app-${empty(baseName) ? 'cs' : baseName}-${suffix}'
+  appPlan: 'asp-${empty(baseName) ? 'cs' : baseName}-${suffix}'
+  storage: 'st${take(replace(empty(baseName) ? 'cs' : baseName, '-', ''), 10)}${suffix}'
+  vault: 'kv-${take(replace(empty(baseName) ? 'cs' : baseName, '-', ''), 8)}-${suffix}'
+  foundry: 'ai-${empty(baseName) ? 'cs' : baseName}-${suffix}'
+  vnet: 'vnet-${empty(baseName) ? 'cs' : baseName}-${suffix}'
+  registry: 'cr${replace(empty(baseName) ? 'cs' : baseName, '-', '')}${suffix}'
+  environment: 'cae-${empty(baseName) ? 'cs' : baseName}-${suffix}'
+  managedResourceGroup: 'ME-${empty(baseName) ? 'cs' : baseName}-${suffix}'
+  loginIdentity: 'id-login-${empty(baseName) ? '' : '${baseName}-'}${suffix}'
+  analysisIdentity: 'id-analysis-${empty(baseName) ? '' : '${baseName}-'}${suffix}'
+  signingIdentity: 'id-signing-${empty(baseName) ? '' : '${baseName}-'}${suffix}'
+  analysisJob: 'job-pssa-${empty(baseName) ? '' : '${baseName}-'}${suffix}'
+  signingJob: 'job-signing-${empty(baseName) ? '' : '${baseName}-'}${suffix}'
+  blobEndpoint: 'pep-blob-${empty(baseName) ? '' : '${baseName}-'}${suffix}'
+  queueEndpoint: 'pep-queue-${empty(baseName) ? '' : '${baseName}-'}${suffix}'
+  vaultEndpoint: 'pep-vault-${empty(baseName) ? '' : '${baseName}-'}${suffix}'
+}
