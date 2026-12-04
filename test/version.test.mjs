@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, rmSync, chmodSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,6 +39,49 @@ test("CI uses the actual PR source branch, while source archives require explici
   assert.equal(currentBranch({ env: { APPLICATION_VERSION_BRANCH: "release/preview" } }), "release/preview");
   assert.throws(() => currentBranch({ cwd: tmpdir(), env: {} }), /APPLICATION_VERSION_BRANCH/);
   assert.throws(() => currentBranch({ env: { APPLICATION_VERSION_BRANCH: "" } }), /must not be empty/);
+});
+
+test("main policy posts a head status only after verifying actual open PR metadata", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/main-policy.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const script = workflow.split("        run: |\n")[1].replace(/^ {10}/gm, "");
+  const bash = process.platform === "win32"
+    ? join(execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(), "..", "..", "..", "bin", "bash.exe")
+    : "bash";
+  const stub = `gh() {
+    if [ "$2" = "--method" ]; then
+      printf 'POSTED %s\\n' "$*"
+    elif [ "$POLICY_API_FAILURE" = "true" ]; then
+      echo "Fixture API read failure" >&2
+      return 1
+    else
+      printf '%s\\n' "$POLICY_METADATA"
+    fi
+  }`;
+  for (const [state, base, head, repo, expected] of [
+    ["open", "main", "dev", "example/project", "success"],
+    ["open", "main", "feature/ui", "example/project", "failure"],
+    ["open", "main", "dev", "example/fork", "failure"],
+    ["open", "dev", "dev", "example/project", "failure"],
+    ["closed", "main", "dev", "example/project", "failure"],
+    ["open", "main", "dev", "-", "failure"],
+  ]) {
+    const result = spawnSync(bash, ["-e", "-o", "pipefail", "-c", `${stub}\n${script}`], {
+      encoding: "utf8", env: { ...process.env, GH_REPO: "example/project", PR_NUMBER: "1",
+        GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "example/project", GITHUB_RUN_ID: "1",
+        POLICY_API_FAILURE: "false", POLICY_METADATA: [state, base, head, repo, "a".repeat(40)].join("\t") },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, expected === "success" ? 0 : 1, result.stderr);
+    assert.match(result.stdout, new RegExp(`state=${expected}`));
+    assert.match(result.stdout, /statuses\/a{40}/, "the policy must report against the PR head, not its target commit");
+  }
+  const failed = spawnSync(bash, ["-e", "-o", "pipefail", "-c", `${stub}\n${script}`], {
+    encoding: "utf8", env: { ...process.env, GH_REPO: "example/project", PR_NUMBER: "1", POLICY_API_FAILURE: "true" },
+  });
+  assert.ifError(failed.error);
+  assert.notEqual(failed.status, 0);
+  assert.doesNotMatch(failed.stdout, /POSTED/);
+  assert.match(failed.stderr, /Fixture API read failure/);
 });
 
 test("pre-push blocks old private ancestry and internal refs without replacing the local-only branch guard", () => {
