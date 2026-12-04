@@ -52,9 +52,12 @@ test("pre-push blocks old private ancestry and internal refs without replacing t
     git("config", "codesigning.privateHistoryRoot", git("rev-parse", "HEAD"));
     git("checkout", "--orphan", "main");
     mkdirSync(join(root, ".githooks"));
+    mkdirSync(join(root, "scripts"));
+    copyFileSync(new URL("../scripts/install-hooks.mjs", import.meta.url), join(root, "scripts/install-hooks.mjs"));
     copyFileSync(new URL("../.githooks/pre-push", import.meta.url), join(root, ".githooks/pre-push"));
-    chmodSync(join(root, ".githooks/pre-push"), 0o755);
-    git("config", "core.hooksPath", ".githooks");
+    writeFileSync(join(root, ".githooks/pre-commit"), "#!/bin/sh\nexit 0\n");
+    for (const hook of ["pre-commit", "pre-push"]) chmodSync(join(root, ".githooks", hook), 0o644);
+    execFileSync(process.execPath, ["scripts/install-hooks.mjs"], { cwd: root, stdio: "pipe" });
     git("add", ".");
     git("commit", "-m", "Clean public root");
     git("init", "--bare", "--initial-branch=main", remote);

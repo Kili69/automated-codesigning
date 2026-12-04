@@ -1,9 +1,10 @@
 /**
- * install-hooks.mjs - activates the repository's Git commit hook.
+ * install-hooks.mjs - activates the repository's Git commit and push hooks.
  *
  * Purpose
  *   Points Git at the versioned hook folder `.githooks` (git config core.hooksPath) so that
- *   `.githooks/pre-commit` runs before every commit. That hook runs `scripts/update-version.mjs`,
+ *   `.githooks/pre-commit` runs before every commit and `.githooks/pre-push` protects private history.
+ *   The commit hook runs `scripts/update-version.mjs`,
  *   which updates the application version in `src/version.ts` and stages it, so every commit
  *   carries a unique version (format <major>.<minor>.<YYYYMMDD><counter>, see DEVELOPER.md).
  *
@@ -40,6 +41,6 @@ try {
   if (error.status !== 1) throw error;
 }
 // Git only runs hooks that are executable (relevant on Linux/macOS; no effect on Windows).
-chmodSync(".githooks/pre-commit", 0o755);
+for (const hook of ["pre-commit", "pre-push"]) chmodSync(`.githooks/${hook}`, 0o755);
 execFileSync("git", ["config", "--local", "core.hooksPath", ".githooks"], { stdio: "inherit" });
-console.log("Commit hook enabled: .githooks/pre-commit");
+console.log("Git hooks enabled: .githooks/pre-commit, .githooks/pre-push");
