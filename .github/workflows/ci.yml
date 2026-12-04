@@ -28,3 +28,88 @@ jobs:
       - name: Test offline installation and update
         shell: pwsh
         run: ./test/infrastructure.test.ps1
+
+  package:
+    needs: test
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.archive.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run package
+      - name: Verify and archive installation package
+        id: archive
+        shell: pwsh
+        run: |
+          $release = ./scripts/Release-Package.ps1 -PackageRoot ./installationpackage -SourceCommit $env:GITHUB_SHA -OutputDirectory ./release-artifacts
+          "version=$($release.Version)" >> $env:GITHUB_OUTPUT
+          "archive=$($release.Archive)" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installation-${{ github.sha }}
+          path: ${{ steps.archive.outputs.archive }}
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: main-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installation-${{ github.sha }}
+          path: release-artifacts
+      - name: Publish verified installation release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ needs.package.outputs.version }}
+          RELEASE_FILE: release-artifacts/automated-codesigning-${{ needs.package.outputs.version }}-installation.zip
+        run: |
+          if ! [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]{10,}$ ]] || [ ! -s "$RELEASE_FILE" ]; then
+            echo "::error::A verified stable installation ZIP is required."
+            exit 1
+          fi
+          tag="v$RELEASE_VERSION"
+          asset=$(basename "$RELEASE_FILE")
+          ref=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"refs/tags/$tag\") | .ref")
+          if [ -n "$ref" ]; then
+            tagged_sha=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
+            if [ "$tagged_sha" != "$GITHUB_SHA" ]; then
+              echo "::error::Existing release tag points to another commit; nothing will be overwritten."
+              exit 1
+            fi
+          fi
+          existing=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$tag\") | [.draft, (.assets | map(select(.name == \"$asset\" and .state == \"uploaded\" and .size > 0)) | length)] | @tsv")
+          if [ -n "$existing" ]; then
+            IFS=$'\t' read -r draft assets <<< "$existing"
+            if [ -z "$ref" ] || [ "$draft" != "false" ] || [ "$assets" != "1" ]; then
+              echo "::error::Existing release is incomplete; review it manually. No assets were overwritten."
+              exit 1
+            fi
+            echo "Release $tag is already published for this commit; existing assets are unchanged."
+            exit 0
+          fi
+          main_sha=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          latest=false
+          if [ "$main_sha" = "$GITHUB_SHA" ]; then latest=true; fi
+          gh release create "$tag" "$RELEASE_FILE" --target "$GITHUB_SHA" \
+            --title "Automated Code Signature $RELEASE_VERSION" --generate-notes --draft
+          gh release edit "$tag" --draft=false --latest="$latest"

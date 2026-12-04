@@ -158,6 +158,61 @@ Security and recovery:
   before retrying. Do not create duplicates or broaden permissions to bypass a failed check.
 - Exchange authorization caches can take 30 minutes to two hours to propagate.
 
+Implementation and dependencies:
+- Azure-ResourceNames.ps1 supplies Get-AzureResourceNames for both legacy and custom
+  installation names. Discovery derives the signer name from ownership/base-name tags;
+  a matching tag alone is not sufficient evidence of an installation.
+- Installation-Package.ps1 supplies Test-InstallationPackage and Assert-InstallationPackage.
+  When package-manifest.json exists, its integrity/version checks run before discovery.
+  Repository execution without that manifest does not perform package verification.
+- Azure CLI handles ARM discovery, identity reads, Graph token acquisition and tag publication.
+  ExchangeOnlineManagement supplies the mailbox, organization, scope and authorization cmdlets.
+  Invoke-EmailGraph uses Invoke-WebRequest for Graph v1.0 requests with the acquired bearer token.
+- The helper functions are internal to this executable script, not a separately importable
+  module. Dot-sourcing this file also starts setup; use Get-Help to inspect documentation.
+  Helpers that depend on the selected tenant, sender or principal must not be moved or
+  reused without making those context dependencies explicit.
+
+Identity and state flow:
+- target carries the verified subscription, resource group and deterministic resource names.
+  tenantId comes from that subscription and must match both Exchange and signer configuration.
+- clientId is the AZURE_CLIENT_ID of the deployed signer container, not the web identity.
+  principalId is the object ID of the one attached managed identity matching that client.
+  Graph must confirm that object ID, application/client ID and ManagedIdentity type together.
+  Exchange registration uses both IDs; authorization and scope names use the principal ID.
+- The mailbox's ExternalDirectoryObjectId is the immutable authorization boundary. A mutable
+  SMTP address or display name must not replace it in the recipient restriction filter.
+- graphHeaders contains the Graph bearer token in memory. It is not written to tags or logs.
+  ApproverAddress is used for validation, display and manual follow-up only, never for a grant.
+- changesStarted is set before mailbox, principal, scope, assignment, Graph-grant or tag writes.
+  It records attempted changes, not confirmed completion, so failure warnings are conservative.
+  customizationAttempted tracks the separate tenant-wide activation attempt.
+  ownConnectionId records only a connection opened here and controls finally-block cleanup.
+
+Consent and mutation boundary:
+- Discovery, authentication and validation precede consent; -WhatIf still performs those reads
+  and can prompt for target confirmation, addresses or Exchange authentication.
+- A dry run returns before checking creation commands or issuing writes. A real run checks
+  only commands needed for missing objects, then requires EMAIL or -Approve and ShouldProcess.
+  Organization customization additionally requires its own explicit switch.
+- New-Mailbox and the Graph grant POST are not retried. Visibility checks retry reads only:
+  up to five minutes at ten-second intervals for a mailbox, and two minutes at five-second
+  intervals for User.Read.All. Other failed writes/checks stop setup for manual review.
+- There is no transactional rollback. Deleting a mailbox, scope or grant after an uncertain
+  result could damage a compatible existing setup; partial state is preserved instead.
+
+Published signer job tag contract:
+- CodeSigningEmailVersion: setup-record schema version, currently 1.
+- CodeSigningEmailSender: normalized, verified primary sender SMTP address.
+- CodeSigningEmailClientId: application/client ID used by the signer.
+- CodeSigningEmailPrincipalId: directory object ID of that managed identity.
+- CodeSigningEmailMailboxId: the sender mailbox's ExternalDirectoryObjectId.
+- CodeSigningEmailVerifiedAt: UTC verification timestamp with millisecond precision.
+The tag update uses Merge to preserve unrelated tags. Every expected field is compared with
+the update response before success is reported, including normalized timestamp handling.
+The record allows the web UI to recognize a prepared sender; it is not a credential, a signed
+attestation, application notification settings or evidence of successful message delivery.
+
 Troubleshooting:
 - No installation found: check Azure login, read permissions, target parameters, ownership
   tags and existence of the expected signer job. Use -Verbose to see skipped tagged groups.
@@ -218,6 +273,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+# Verify a packaged invocation before any discovery or authentication, without rebuilding it.
 . (Join-Path $PSScriptRoot 'Azure-ResourceNames.ps1')
 . (Join-Path $PSScriptRoot 'Installation-Package.ps1')
 $root = Split-Path $PSScriptRoot -Parent
@@ -226,6 +282,21 @@ if (Test-InstallationPackage $root) { $null = Assert-InstallationPackage $root }
 <#
 .SYNOPSIS
 Runs Azure CLI with JSON output; terminates on CLI failure rather than treating it as no resources.
+.DESCRIPTION
+Adds --only-show-errors and --output json to every invocation and parses a successful JSON
+response as hashtables. A nonzero native exit code terminates setup before callers can
+interpret a failed discovery/query as an empty result.
+.PARAMETER Arguments
+Azure CLI command and arguments as separate array elements, without the executable name.
+Callers supply --subscription explicitly; this helper does not change the default subscription.
+.INPUTS
+None. Arguments are passed explicitly, not through the pipeline.
+.OUTPUTS
+Parsed JSON values, normally hashtables or collection items. No output for an empty CLI response.
+.NOTES
+Used for both reads and the consented signer-tag update. This wrapper does not authorize writes;
+the main workflow must enforce that boundary. Failure messages include only the command prefix,
+not the complete argument list, request body or token response.
 #>
 function Invoke-AzJson {
     param([string[]]$Arguments)
@@ -238,6 +309,26 @@ function Invoke-AzJson {
 Calls Microsoft Graph v1.0 using the verified tenant token; rejects other origins and paths.
 .DESCRIPTION
 Reads are GET requests. The only caller issuing POST grants the documented User.Read.All role.
+Validates the supplied URL against the case-sensitive Graph v1.0 prefix, adds the verified
+context's authorization header, applies a 60-second timeout and parses the JSON response.
+HTTP and JSON errors propagate to the main workflow; there is no automatic request retry.
+.PARAMETER Uri
+Absolute URL beginning with https://graph.microsoft.com/v1.0/, including any query string.
+Collection continuation URLs pass through the same validation on every page.
+.PARAMETER Method
+Get for discovery/verification, or Post for the explicitly consented profile-read grant.
+Defaults to Get. No update, deletion or alternative HTTP verbs are accepted.
+.PARAMETER Body
+Optional hashtable payload, serialized as JSON with depth 10 and application/json content type.
+The role-grant caller supplies principalId, resourceId and appRoleId.
+.INPUTS
+None. Requests are specified by parameters.
+.OUTPUTS
+The parsed Graph JSON response as hashtables or collection values.
+.NOTES
+Requires graphHeaders from the main workflow after Azure target and signer identity selection.
+That bearer token is acquired for Graph using the selected subscription's Azure CLI context.
+The helper is not a general-purpose HTTP client and never obtains or refreshes tokens itself.
 #>
 function Invoke-EmailGraph {
     param([string]$Uri, [ValidateSet('Get', 'Post')][string]$Method = 'Get', [hashtable]$Body)
@@ -249,6 +340,20 @@ function Invoke-EmailGraph {
 <#
 .SYNOPSIS
 Enumerates a Graph collection, validating every pagination URL and rejecting repeated links.
+.DESCRIPTION
+Writes each page's value items to the success pipeline and follows @odata.nextLink until
+absent. Tracks visited URLs across the entire enumeration to stop pagination loops.
+Invoke-EmailGraph enforces the allowed origin/path and propagates request failures.
+.PARAMETER Uri
+Initial Graph v1.0 collection URL, including any filter/select query parameters.
+.INPUTS
+None. The collection URL is passed explicitly.
+.OUTPUTS
+Individual collection items, normally System.Collections.Hashtable values. Empty collections
+produce no items; callers use @() when they require stable array/count behavior.
+.NOTES
+Shares Invoke-EmailGraph's graphHeaders dependency. A failure is not converted into an empty
+collection: callers must not mistake incomplete permission discovery for absence of grants.
 #>
 function Get-EmailGraphCollection {
     param([string]$Uri)
@@ -266,6 +371,23 @@ Prompts when allowed, then normalizes and validates a single ASCII email address
 .DESCRIPTION
 ParameterName identifies invalid or missing input. With -Approve, missing input must fail
 instead of blocking an unattended invocation with an unexpected prompt.
+Trims and lowercases the address, then checks the total length, ASCII local-part syntax,
+MailAddress parsing, the 64-character local-part limit and DNS-label/domain syntax.
+Invalid prompted input is retried; invalid supplied input terminates without an input loop.
+.PARAMETER Address
+Supplied email address, or an empty value to request interactive input when permitted.
+.PARAMETER ParameterName
+Caller-facing parameter name included in missing/invalid input diagnostics.
+.PARAMETER Prompt
+Read-Host text used only when no address was initially supplied.
+.INPUTS
+None. Addresses are not accepted from pipeline input.
+.OUTPUTS
+System.String. One normalized, syntactically valid ASCII email address.
+.NOTES
+Reads the script's Approve switch. Syntax validation does not prove that a domain is accepted,
+a mailbox exists or a recipient can receive mail. Sender Exchange validation happens separately;
+the approver address deliberately receives no directory lookup or permission assignment.
 #>
 function Read-EmailAddress {
     param([string]$Address, [string]$ParameterName, [string]$Prompt)
@@ -289,6 +411,20 @@ function Read-EmailAddress {
 <#
 .SYNOPSIS
 Requires an existing shared/user mailbox with the exact sender primary address and a directory ID.
+.DESCRIPTION
+Accepts only SharedMailbox or UserMailbox recipients whose primary SMTP address matches the
+selected sender, case-insensitively. Parses ExternalDirectoryObjectId as a GUID so subsequent
+scope filters and the published setup record are bound to an immutable directory identifier.
+.PARAMETER Mailbox
+Exchange recipient returned by Get-Recipient, exposing RecipientTypeDetails, PrimarySmtpAddress
+and ExternalDirectoryObjectId. Null, unsupported recipient types and sender aliases fail.
+.INPUTS
+None. The recipient object is passed explicitly.
+.OUTPUTS
+None. Returns normally after validation; otherwise throws.
+.NOTES
+Reads SenderAddress from the main workflow. Does not create, rename, convert or modify a mailbox.
+Called for reused recipients and again after a newly created mailbox becomes visible.
 #>
 function Assert-EmailMailbox {
     param($Mailbox)
@@ -304,6 +440,21 @@ Verifies a reusable scope targets exactly the selected mailbox's immutable direc
 .DESCRIPTION
 Rejects other filters, exclusive/root-restricted scopes, and unexpected actual scope membership.
 An absent scope is permitted before creation; an existing scope is never retargeted.
+Compares the filter with the expected ExternalDirectoryObjectId equality after removing
+parentheses/whitespace and ignoring case. Also queries actual membership: the filter must
+resolve to one recipient with the selected mailbox ID, not merely look sufficiently narrow.
+.PARAMETER Scope
+Existing or newly created Exchange management scope. Null returns without validation so the
+main workflow can create a missing scope after consent.
+.PARAMETER Mailbox
+Validated sender recipient supplying ExternalDirectoryObjectId. Required whenever Scope exists.
+.INPUTS
+None. Both objects are passed explicitly.
+.OUTPUTS
+None. Returns for an absent or confirmed one-mailbox scope; otherwise throws.
+.NOTES
+Requires Get-Recipient from the verified Exchange connection. Read-only and deliberately strict:
+a different, superficially equivalent filter is not rewritten or accepted as a broader scope.
 #>
 function Assert-EmailScope {
     param($Scope, $Mailbox)
@@ -322,6 +473,21 @@ function Assert-EmailScope {
 Checks the signer's effective Exchange send authorization matches the expected one-mailbox scope.
 .DESCRIPTION
 InScope must be true for the sender and false for the optional second-mailbox isolation check.
+Requires exactly one result, the Application Mail.Send role, the selected scope name,
+CustomRecipientScope scope type and the expected InScope value. A mismatch stops setup
+instead of assuming that assignment creation or eventual consistency implies authorization.
+.PARAMETER Address
+Mailbox SMTP address supplied as the authorization test's Resource.
+.PARAMETER InScope
+Expected membership: true for the configured sender, false for a different mailbox.
+.INPUTS
+None. The address and expected Boolean are passed explicitly.
+.OUTPUTS
+None. Returns after a matching authorization result; otherwise throws.
+.NOTES
+Reads principalId and scopeName from the verified setup context and requires
+Test-ServicePrincipalAuthorization. This is a read-only permission check, not a send test
+or a guarantee that Exchange authorization caches have finished propagating.
 #>
 function Assert-EmailAuthorization {
     param([string]$Address, [bool]$InScope)
@@ -336,6 +502,20 @@ function Assert-EmailAuthorization {
 <#
 .SYNOPSIS
 Stops before changes if the Exchange session cannot expose commands needed for this run.
+.DESCRIPTION
+Checks command availability in the current PowerShell session. Read/verification commands
+are checked after tenant/connection validation; write commands are checked later only for
+objects or organization customization that actually need creation/activation.
+.PARAMETER CommandNames
+Required cmdlet names. An empty collection is valid when no creation commands are needed.
+.INPUTS
+None. Command names are supplied explicitly.
+.OUTPUTS
+None. Missing commands are reported through the host error UI, followed by exit code 1.
+.NOTES
+Command discovery is a preflight check, not proof of effective authorization. Every subsequent
+Exchange operation still uses ErrorAction Stop. This helper neither imports missing commands
+nor grants permissions, and it does not disconnect a caller-owned Exchange session.
 #>
 function Assert-EmailExchangeCommands {
     param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$CommandNames)
@@ -352,6 +532,7 @@ function Assert-EmailExchangeCommands {
 
 Write-Host 'Automated-Code signer exchange online mail configuration. Exchange administrator privileges required'
 Write-Host 'The Azure installation and signer identity are discovered automatically. This script does not configure SMTP.'
+# Stop before prompts/sign-in when local prerequisites are unavailable; never install them implicitly.
 $missingPrerequisites = @(
     if (!(Get-Command az -ErrorAction SilentlyContinue)) { "Azure CLI missing.`nInstall Azure CLI and sign in with az login." }
     if (!(Get-Module -ListAvailable ExchangeOnlineManagement | Where-Object { $_.Version -ge [version]'3.5.0' })) {
@@ -364,6 +545,8 @@ if ($missingPrerequisites.Count) {
     exit 1
 }
 Import-Module ExchangeOnlineManagement -MinimumVersion 3.5.0 -ErrorAction Stop
+# Discovery is read-only. Ownership tags plus the exact signer resource distinguish real
+# installations from Azure-managed resource groups that inherited the same tags.
 if ($SubscriptionId) {
     $SubscriptionId = ([guid]::Parse($SubscriptionId)).ToString()
     $subscriptions = @(Invoke-AzJson @('account', 'show', '--subscription', $SubscriptionId))
@@ -412,6 +595,7 @@ if ($targets.Count -gt 1) {
 $target = $targets[0]
 Write-Host "Detected subscription: $($target.subscription.name) ($($target.subscription.id))."
 Write-Host "Detected resource group: $($target.group.name)."
+# Approve replaces only permission consent, not approval of an implicitly selected Azure target.
 if (!$SubscriptionId -and (Read-Host 'Use the detected subscription and resource group? [y/N]').Trim() -notin @('y', 'yes')) {
     throw 'Detected Azure target was not approved. Rerun with SubscriptionId and ResourceGroupName to select the intended installation.'
 }
@@ -430,6 +614,7 @@ if ($connections.Count -gt 1) {
 $ownConnectionId = $null
 $changesStarted = $false
 $customizationAttempted = $false
+# Establish connection ownership before validation so finally closes only a session opened here.
 try {
     if (!$connections.Count) {
         Connect-ExchangeOnline -AzureADAuthorizationEndpointUri "https://login.microsoftonline.com/$tenantId" -ShowBanner:$false -ErrorAction Stop
@@ -462,17 +647,22 @@ try {
         $Host.UI.WriteErrorLine("$($PSStyle.Foreground.Red)$reason`n$recovery`nNo mailbox or permission changes were made.$($PSStyle.Reset)")
         exit 1
     }
+    # Validate session capabilities and the sender before requesting any missing approver address
+    # or reading signer/Graph identities; invalid senders must stop without those extra steps.
     Assert-EmailExchangeCommands @('Get-AcceptedDomain', 'Get-Recipient', 'Get-OrganizationConfig',
         'Get-ManagementScope', 'Get-ServicePrincipal', 'Get-ManagementRoleAssignment', 'Test-ServicePrincipalAuthorization')
     if (!(Get-AcceptedDomain -ErrorAction Stop | Where-Object { [string]$_.DomainName -ieq $parsedAddress.Host })) {
         $Host.UI.WriteErrorLine("$($PSStyle.Foreground.Red)Sender address '$SenderAddress' is not valid for this Exchange tenant.`nDomain '$($parsedAddress.Host)' is not an accepted Exchange domain. Rerun setup with a sender in an accepted domain.`nNo mailbox or permission changes were made.$($PSStyle.Reset)")
         exit 1
     }
+    # Search all proxy addresses so an existing alias cannot be mistaken for an unused sender.
     $mailboxFilter = "EmailAddresses -eq 'smtp:$($SenderAddress.Replace("'", "''"))'"
     $mailboxes = @(Get-Recipient -Filter $mailboxFilter -ResultSize 2 -ErrorAction Stop)
     if ($mailboxes.Count -gt 1) { throw 'Sender address is ambiguous.' }
     $mailbox = if ($mailboxes.Count) { $mailboxes[0] } else { $null }
     if ($mailbox) { Assert-EmailMailbox $mailbox }
+    # Treat a missing/non-Boolean organization state as unverified, not as permission to proceed.
+    # Tenant-wide customization requires its own opt-in in addition to the later EMAIL consent.
     $organizations = @(Get-OrganizationConfig -ErrorAction Stop)
     if ($organizations.Count -ne 1 -or !$organizations[0].PSObject.Properties['IsDehydrated'] -or
         $organizations[0].IsDehydrated -isnot [bool]) {
@@ -491,6 +681,8 @@ try {
     $names = $target.names
     $resourceGroupId = "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroupName"
     $armRoot = "https://management.azure.com$resourceGroupId"
+    # Bind permissions to the actual deployed signer's configured identity, never to a display
+    # name, the web identity or an arbitrary identity attached to the resource group.
     $job = Invoke-AzJson @('rest', '--method', 'get', '--url',
         "$armRoot/providers/Microsoft.App/jobs/$($names.SigningJob)?api-version=2025-01-01", '--subscription', $SubscriptionId)
     if ($job['id'] -ine "$resourceGroupId/providers/Microsoft.App/jobs/$($names.SigningJob)" -or
@@ -528,6 +720,8 @@ try {
     $profileRole = @($graph.appRoles | Where-Object { $_.value -eq 'User.Read.All' -and $_.isEnabled -and 'Application' -in $_.allowedMemberTypes })
     if ($profileRole.Count -ne 1) { throw 'Required User.Read.All application role not found.' }
     $grants = @(Get-EmailGraphCollection "$graphRoot/servicePrincipals/$principalId/appRoleAssignments")
+    # Entra application grants are additive to Exchange RBAC. A one-mailbox Exchange scope
+    # cannot contain a broad pre-existing mail grant, so conflicts require manual review.
     foreach ($resourceId in @($grants | ForEach-Object { $_.resourceId } | Select-Object -Unique)) {
         $resource = if ($resourceId -eq $graph.id) { $graph } else { Invoke-EmailGraph "$graphRoot/servicePrincipals/${resourceId}?`$select=appId,appRoles" }
         foreach ($grant in @($grants | Where-Object { $_.resourceId -eq $resourceId })) {
@@ -541,6 +735,8 @@ try {
         }
     }
     $hasProfileRole = @($grants | Where-Object { $_.resourceId -eq $graph.id -and $_.appRoleId -eq $profileRole[0].id }).Count -gt 0
+    # Principal-based names support compatible reruns without taking over a different identity's
+    # scope or assignment. Existing objects must pass the same isolation checks as new ones.
     $scopeName = "CodeSigning-Mail-$principalId"
     $assignmentName = "CodeSigning-MailSend-$principalId"
     $scopes = @(Get-ManagementScope -ErrorAction Stop | Where-Object { $_.Name -eq $scopeName })
@@ -574,6 +770,8 @@ try {
         Write-Host "Also explicitly requested: enable custom Exchange permission settings for the entire tenant '$tenantId' before creating mailbox permissions."
         $operation = "Enable tenant-wide Exchange organization customization for '$tenantId' and configure notification mailbox and signer permissions"
     }
+    # WhatIf retains discovery/authentication but exits before checking mutation commands or
+    # issuing any write. Real changes require both application consent and ShouldProcess.
     if ($WhatIfPreference) { $null = $PSCmdlet.ShouldProcess($SenderAddress, $operation); return }
     $writeCommands = @(
         if ($needsOrganizationCustomization) { 'Enable-OrganizationCustomization' }
@@ -586,6 +784,7 @@ try {
     if (!$Approve -and (Read-Host 'Type EMAIL to approve the Exchange and profile-read permissions') -cne 'EMAIL') { throw 'Email setup not approved.' }
     if (!$PSCmdlet.ShouldProcess($SenderAddress, $operation)) { return }
     if ($needsOrganizationCustomization) {
+        # Record the attempt before the call; an error or delayed state must not trigger a retry.
         $customizationAttempted = $true
         $null = Enable-OrganizationCustomization -Confirm:$false -ErrorAction Stop
         $organizations = @(Get-OrganizationConfig -ErrorAction Stop)
@@ -597,6 +796,8 @@ try {
         Write-Host 'Custom Exchange permission settings are now enabled. Continuing email setup.'
     }
     if (!$mailbox) {
+        # Stable names derive from the normalized sender. Create once, then poll only reads;
+        # replication delay is not evidence that creating another mailbox is safe.
         $suffix = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($SenderAddress))).Substring(0, 12).ToLowerInvariant()
         $changesStarted = $true
         $null = New-Mailbox -Shared -Name "CodeSigning-$suffix" -DisplayName 'Code signing notifications' -Alias "cs-$suffix" -PrimarySmtpAddress $SenderAddress -ErrorAction Stop
@@ -626,9 +827,13 @@ try {
         $null = New-ManagementRoleAssignment -Name $assignmentName -Role 'Application Mail.Send' -App $principalId -CustomResourceScope $scopeName -ErrorAction Stop
     }
     Assert-EmailAuthorization $SenderAddress $true
+    # A negative test strengthens isolation evidence when another mailbox exists. Exact
+    # one-object scope membership remains mandatory even when no second mailbox is available.
     $others = @(Get-Recipient -Filter "ExternalDirectoryObjectId -ne '$($mailbox.ExternalDirectoryObjectId)' -and (RecipientTypeDetails -eq 'UserMailbox' -or RecipientTypeDetails -eq 'SharedMailbox')" -ResultSize 1 -ErrorAction Stop)
     if ($others.Count) { Assert-EmailAuthorization ([string]$others[0].PrimarySmtpAddress) $false }
     else { Write-Warning 'No second mailbox available for the negative authorization test; exact one-object scope membership was verified.' }
+    # Profile lookup is a separate tenant-wide grant, not permission to read or send mail.
+    # POST only if absent; the following propagation loop must never repeat that mutation.
     if (!$hasProfileRole) {
         $changesStarted = $true
         $null = Invoke-EmailGraph "$graphRoot/servicePrincipals/$($graph.id)/appRoleAssignedTo" -Method Post -Body @{
@@ -644,6 +849,8 @@ try {
         Start-Sleep -Seconds 5
     } while ([DateTime]::UtcNow -lt $deadline)
     if ($verified.Count -ne 1) { throw 'User.Read.All grant not confirmed. Review existing assignments before rerunning.' }
+    # Publish readiness only after Exchange isolation and Graph role verification. These tags
+    # bind the sender to the checked identity/mailbox; they do not enable application delivery.
     $preparation = @{
         CodeSigningEmailVersion = '1'
         CodeSigningEmailSender = $SenderAddress
@@ -680,9 +887,12 @@ try {
     Write-Host 'Send a test email there, then explicitly save the application settings.'
     Write-Host 'Finally sign or reject a new check-in and verify delivery and the authenticated download link.'
 } catch {
+    # Preserve uncertain partial state and the original failure; automatic rollback could
+    # remove objects/grants that were already valid before this invocation.
     if ($changesStarted) { Write-Warning 'Email setup did not complete. Partial objects/grants may remain; review them before rerunning.' }
     elseif ($customizationAttempted) { Write-Warning 'Exchange organization customization may have changed. Check IsDehydrated before retrying; no mailbox or permission writes were attempted.' }
     throw
 } finally {
+    # Never close a connection reused from the caller. Cleanup failures are not suppressed.
     if ($ownConnectionId) { Disconnect-ExchangeOnline -ConnectionId $ownConnectionId -Confirm:$false -ErrorAction Stop }
 }

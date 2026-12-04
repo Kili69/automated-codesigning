@@ -6,6 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applicationVersionForBranch, currentBranch, nextVersion } from "../scripts/update-version.mjs";
 
+const bash = process.platform === "win32"
+  ? join(execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(), "..", "..", "..", "bin", "bash.exe")
+  : "bash";
+
 test("daily application version increments, resets, preserves major/minor and rejects invalid input", () => {
   const day = new Date(2026, 10, 2, 12);
   assert.equal(nextVersion("0.1.2026110201", undefined, day), "0.1.2026110201");
@@ -44,9 +48,6 @@ test("CI uses the actual PR source branch, while source archives require explici
 test("main policy posts a head status only after verifying actual open PR metadata", () => {
   const workflow = readFileSync(new URL("../.github/workflows/main-policy.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const script = workflow.split("        run: |\n")[1].replace(/^ {10}/gm, "");
-  const bash = process.platform === "win32"
-    ? join(execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(), "..", "..", "..", "bin", "bash.exe")
-    : "bash";
   const stub = `gh() {
     if [ "$2" = "--method" ]; then
       printf 'POSTED %s\\n' "$*"
@@ -99,6 +100,53 @@ test("main policy posts a head status only after verifying actual open PR metada
       assert.match(manual.stdout, /Run CI successfully/);
     }
   }
+});
+
+test("release publication preserves existing assets and rejects mismatched tags, incomplete releases and API failures", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const script = workflow.split("        run: |\n").at(-1).replace(/^ {10}/gm, "");
+  const folder = mkdtempSync(join(tmpdir(), "codesigning-release-"));
+  const archive = join(folder, "installation.zip");
+  writeFileSync(archive, "synthetic release fixture");
+  const stub = `gh() {
+    if [ "$1" = "release" ]; then
+      printf 'MUTATION %s\\n' "$*"
+    elif [[ "$*" = *"matching-refs"* ]]; then
+      printf '%s\\n' "$FIXTURE_TAG"
+    elif [[ "$*" = *"/commits/"* ]]; then
+      printf '%s\\n' "$FIXTURE_SHA"
+    elif [[ "$*" = *"/releases?"* ]]; then
+      if [ "$FIXTURE_API_FAILURE" = "true" ]; then return 1; fi
+      printf '%s\\n' "$FIXTURE_RELEASE"
+    elif [[ "$*" = *"/git/ref/heads/main"* ]]; then
+      printf '%s\\n' "$FIXTURE_SHA"
+    else
+      echo "Unexpected release API request" >&2
+      return 1
+    fi
+  }`;
+  try {
+    for (const [tag, sha, release, failure, expected, publishes] of [
+      ["", "a".repeat(40), "", "false", 0, true],
+      ["refs/tags/v1.0.2026120405", "a".repeat(40), "false\t1", "false", 0, false],
+      ["refs/tags/v1.0.2026120405", "b".repeat(40), "", "false", 1, false],
+      ["refs/tags/v1.0.2026120405", "a".repeat(40), "true\t1", "false", 1, false],
+      ["refs/tags/v1.0.2026120405", "a".repeat(40), "false\t0", "false", 1, false],
+      ["", "a".repeat(40), "", "true", 1, false],
+    ]) {
+      const result = spawnSync(bash, ["-e", "-o", "pipefail", "-c", `${stub}\n${script}`], {
+        encoding: "utf8", env: { ...process.env, GH_REPO: "example/project", GITHUB_SHA: "a".repeat(40),
+          RELEASE_VERSION: "1.0.2026120405", RELEASE_FILE: archive.replaceAll("\\", "/"),
+          FIXTURE_TAG: tag, FIXTURE_SHA: sha, FIXTURE_RELEASE: release, FIXTURE_API_FAILURE: failure },
+      });
+      assert.ifError(result.error);
+      assert.equal(result.status, expected, result.stderr + result.stdout);
+      if (publishes) {
+        assert.match(result.stdout, /release create v1\.0\.2026120405 .*--target a{40} .*--draft/);
+        assert.match(result.stdout, /release edit v1\.0\.2026120405 --draft=false --latest=true/);
+      } else assert.doesNotMatch(result.stdout, /MUTATION/);
+    }
+  } finally { rmSync(folder, { recursive: true, force: true }); }
 });
 
 test("pre-push blocks old private ancestry and internal refs without replacing the local-only branch guard", () => {

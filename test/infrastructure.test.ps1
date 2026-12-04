@@ -16,7 +16,7 @@ function Assert-Throws {
     if (-not $threw) { throw "Expected failure: $Name" }
 }
 
-foreach ($path in @('scripts\install-codesigning.ps1', 'scripts\Setup-Email.ps1', 'scripts\Codesigning-Branding.ps1', 'scripts\Update-Azure.ps1', 'scripts\Azure-Network.ps1', 'scripts\Azure-ResourceNames.ps1', 'scripts\Installation-Package.ps1', 'test\infrastructure.test.ps1')) {
+foreach ($path in @('scripts\install-codesigning.ps1', 'scripts\Setup-Email.ps1', 'scripts\Codesigning-Branding.ps1', 'scripts\Update-Azure.ps1', 'scripts\Azure-Network.ps1', 'scripts\Azure-ResourceNames.ps1', 'scripts\Installation-Package.ps1', 'scripts\Release-Package.ps1', 'test\infrastructure.test.ps1')) {
     $tokens = $null
     $errors = $null
     $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root $path), [ref]$tokens, [ref]$errors)
@@ -1658,4 +1658,64 @@ try {
 } finally {
     Remove-Item Function:\Invoke-AzJson
     Remove-Item Function:\Start-Sleep
+}
+
+& {
+    $fixture = Join-Path ([IO.Path]::GetTempPath()) "codesigning-release-$([guid]::NewGuid().ToString('N'))"
+    $package = Join-Path $fixture 'package'
+    $output = Join-Path $fixture 'output'
+    $script = Join-Path $root 'scripts\Release-Package.ps1'
+    $commit = 'a' * 40
+    $version = '1.0.2026120405'
+    try {
+        $null = New-Item -ItemType Directory -Path (Join-Path $package 'dist\src'), (Join-Path $package 'artifacts')
+        $content = @{
+            'dist/src/version.js' = "export const applicationVersion = `"$version`";"
+            'artifacts/web.zip' = 'synthetic deployable archive'
+            '.dockerignore' = 'node_modules'
+        }
+        $manifest = @{ format='codesigning-installation-package-v2'; version=$version; sourceCommit=$commit; files=@{} }
+        foreach ($entry in $content.GetEnumerator()) {
+            $path = Join-Path $package $entry.Key
+            [IO.File]::WriteAllText($path, $entry.Value)
+            $manifest.files[$entry.Key] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+        $manifestPath = Join-Path $package 'package-manifest.json'
+        $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $manifestPath
+        Assert-Throws { & $script -PackageRoot $package -SourceCommit ('b' * 40) -OutputDirectory $output } 'release rejects a stale source commit'
+        Assert-Throws { & $script -PackageRoot $package -SourceCommit $commit -OutputDirectory (Join-Path $package 'output') } 'release output cannot archive itself'
+        $manifest.version = "$version-dev"
+        $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $manifestPath
+        $compiled = Join-Path $package 'dist\src\version.js'
+        [IO.File]::WriteAllText($compiled, "export const applicationVersion = `"$version-dev`";")
+        $manifest.files['dist/src/version.js'] = (Get-FileHash -LiteralPath $compiled -Algorithm SHA256).Hash.ToLowerInvariant()
+        $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $manifestPath
+        Assert-Throws { & $script -PackageRoot $package -SourceCommit $commit -OutputDirectory $output } 'release rejects dev-suffixed packages'
+        $manifest.version = $version
+        [IO.File]::WriteAllText($compiled, $content['dist/src/version.js'])
+        $manifest.files['dist/src/version.js'] = (Get-FileHash -LiteralPath $compiled -Algorithm SHA256).Hash.ToLowerInvariant()
+        $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $manifestPath
+        $release = & $script -PackageRoot $package -SourceCommit $commit -OutputDirectory $output
+        Assert-Equal $release.Version $version 'release retains the stable application version'
+        $zip = [IO.Compression.ZipFile]::OpenRead($release.Archive)
+        try {
+            Assert-Equal $zip.Entries.Count ($manifest.files.Count + 1) 'ZIP contains the package contents, not a wrapper folder'
+            Assert-Equal ($null -ne $zip.GetEntry('package-manifest.json')) $true 'ZIP contains its manifest at the root'
+            foreach ($entry in $manifest.files.GetEnumerator()) {
+                $item = $zip.GetEntry($entry.Key)
+                if (!$item) { throw "Release ZIP missing $($entry.Key)" }
+                $stream = $item.Open()
+                try { $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
+                finally { $stream.Dispose() }
+                Assert-Equal $hash $entry.Value "release ZIP preserves $($entry.Key), including hidden files"
+            }
+        } finally { $zip.Dispose() }
+        $archiveHash = (Get-FileHash -LiteralPath $release.Archive -Algorithm SHA256).Hash
+        Assert-Throws { & $script -PackageRoot $package -SourceCommit $commit -OutputDirectory $output } 'existing release archives are never overwritten'
+        Assert-Equal (Get-FileHash -LiteralPath $release.Archive -Algorithm SHA256).Hash $archiveHash 'existing archive stays unchanged'
+        [IO.File]::WriteAllText((Join-Path $package '.dockerignore'), 'tampered')
+        Assert-Throws { & $script -PackageRoot $package -SourceCommit $commit -OutputDirectory (Join-Path $fixture 'corrupt') } 'release rejects changed package files'
+        Assert-Equal (Test-Path -LiteralPath (Join-Path $fixture 'corrupt')) $false 'corrupt package produces no release output'
+        Write-Host 'PASS: stable release ZIP, complete manifest/hidden files, commit/version/integrity checks and overwrite protection.'
+    } finally { Remove-Item -LiteralPath $fixture -Recurse -Force }
 }

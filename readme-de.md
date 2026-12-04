@@ -213,7 +213,7 @@ flowchart TB
 
 Analyse- und Signatur-Job laufen standardmäßig **jede Minute per Zeitplan**. Optional lassen sie sich auf ereignisgesteuerte Verarbeitung über Storage Queues umstellen ([10.11](#1011-ereignisgesteuerte-worker-opt-in)).
 
-Alle Ressourcen liegen in einer Resource Group (Standard `RG-Codesigning`, Region `germanywestcentral`). Die Entra-App-Registrierung ist ein tenantweites Objekt außerhalb der Resource Group. Container Apps legt zusätzlich die verwaltete Resource Group `ME-<Basisname>-<Kennung>` an (bei älteren Installationen `ME-cs-<Suffix>`).
+Alle Ressourcen liegen in einer Resource Group (Standard `RG-Codesigning`, Region `germanywestcentral`). Die Entra-App-Registrierung ist ein tenant-weites Objekt außerhalb der Resource Group. Container Apps legt zusätzlich die verwaltete Resource Group `ME-<Basisname>-<Kennung>` an (bei älteren Installationen `ME-cs-<Suffix>`).
 
 ## 5. Wann automatisch signiert wird – und wann ein Approval nötig ist
 
@@ -254,6 +254,8 @@ Der Slider **Automatische Signierung** (Administration → Analyse → *Freigabe
 
 > [!TIP]
 > **Vier-Augen-Prinzip:** Wenn Einreichung und Freigabe durch unterschiedliche Personen erfolgen sollen, ordnen Sie Requestor- und Approver-Rolle **disjunkten Entra-Gruppen** zu. Die Anwendung erzwingt das nicht technisch – ein Mitglied beider Gruppen könnte seine eigene Einreichung freigeben.
+
+<!-- -->
 
 > [!NOTE]
 > „Keine Bedenken erkannt“ ist **keine Sicherheitsgarantie**. Die Verantwortung für den Code bleibt beim Einreicher und bei einer manuellen Freigabe auch beim Approver.
@@ -370,7 +372,7 @@ Aus dem Basisnamen und einer stabilen zwölfstelligen Kennung (abgeleitet aus Su
 | Analyse- / Signatur-Job | `job-pssa-codesigning-<Kennung>` / `job-signing-codesigning-<Kennung>` |
 
 - Für Storage und Key Vault werden Bindestriche entfernt und der Basisname bei Bedarf auf zehn bzw. acht Zeichen gekürzt; die Kennung bleibt vollständig.
-- Auch Identitäten, Private Endpoints und die Container-Apps-Umgebung erhalten abgeleitete Namen. Systemvorgegebene DNS-Zonen und interne Container-/Subnetznamen bleiben unverändert.
+- Auch Identitäten, Private Endpoints und die Container-Apps-Umgebung erhalten abgeleitete Namen. Systemvorgenebene DNS-Zonen und interne Container-/Subnetznamen bleiben unverändert.
 - Der Basisname wird als Resource-Group-Tag `CodeSigningBaseName` gespeichert und bei Wiederholungen automatisch übernommen; ein abweichender Basisname wird abgewiesen.
 - **Bestehende Installationen ohne diesen Tag** behalten ihre bisherigen Namen. Bei erneuten Aufrufen `-ResourceBaseName` weglassen.
 
@@ -679,11 +681,11 @@ Unter **Allgemein → E-Mail** stehen **Kein E-Mail-Versand** (Standard), **Exch
 - **An den Einreicher:** nach Signierung oder Ablehnung eine englische E-Mail mit Dateiname, Check-in-Zeitpunkt (UTC), Check-in-ID, Approver und dessen Bemerkung – bei Erfolg mit Downloadlink. Automatische Freigaben sind als Systemfreigabe gekennzeichnet. Keine Anhänge, keine anonymen Links: Der Download erfordert weiterhin die Anmeldung als Einreicher.
 - **An die Genehmiger-Adresse** (Postfach oder Verteiler): pro wartendem Check-in **einmal** eine Nachricht mit Link zur Approval-Seite. Keine Erinnerungen. Leer lassen deaktiviert diese Benachrichtigung. Eine E-Mail erteilt keine Approver-Rechte.
 
-**Test:** **Test-E-Mail senden...** verwendet die aktuellen, auch ungespeicherten Eingaben, ohne die Konfiguration zu aktivieren. „Angenommen“ bedeutet nicht „zugestellt“. Änderungen werden erst mit **E-Mail-Einstellungen speichern** übernommen.
+**Test:** **Test-E-Mail senden...** verwendet die aktuellen, auch nicht gespeicherten Eingaben, ohne die Konfiguration zu aktivieren. „Angenommen“ bedeutet nicht „zugestellt“. Änderungen werden erst mit **E-Mail-Einstellungen speichern** übernommen.
 
 #### Variante Exchange Online
 
-Exchange Online ist erst wählbar, nachdem das mitgelieferte Skript [`Setup-Email.ps1`](scripts/Setup-Email.ps1) erfolgreich gelaufen ist. Es richtet ein Absenderpostfach ein und berechtigt die Managed Identity des Signaturdienstes **nur für genau dieses Postfach** – ohne Kennwörter oder Client-Secrets.
+Exchange Online ist erst wählbar, nachdem das mitgelieferte Skript [`Setup-Email.ps1`](scripts/Setup-Email.ps1) erfolgreich gelaufen ist. Es richtet ein Sender-Postfach ein und berechtigt die Managed Identity des Signaturdienstes **nur für genau dieses Postfach** – ohne Kennwörter oder Client-Secrets.
 
 ```powershell
 # Einmalig, falls das Modul fehlt (das Setup installiert nichts automatisch)
@@ -767,7 +769,7 @@ Alle Fehler enden mit Exitcode **1**; vor dem ersten Schreibversuch werden keine
 
 - Empfänger ist die `mail`-Eigenschaft des Entra-Benutzers. Fehlt sie oder ist der Benutzer gelöscht, wird ein Versandfehler protokolliert – kein Ersatzempfänger.
 - Downloadlinks werden ausschließlich aus `WEBSITE_HOSTNAME` gebildet.
-- Der Signer erledigt zuerst die Signierung, danach die zeitbegrenzte E-Mail-Phase. Mailprobleme verzögern also keine Signaturen. Die E-Mail-Phase läuft auch ohne aktiviertes Zertifikat, nicht aber bei vollständig deaktiviertem Signer-Job. Der Signer muss dafür regulär per Zeitplan oder als koordinierter [Event-Worker](#1011-ereignisgesteuerte-worker-opt-in) eingerichtet sein.
+- Der Signer erledigt zuerst die Signierung, danach die zeitlich begrenzte E-Mail-Phase. Mailprobleme verzögern also keine Signaturen. Die E-Mail-Phase läuft auch ohne aktiviertes Zertifikat, nicht aber bei vollständig deaktiviertem Signer-Job. Der Signer muss dafür regulär per Zeitplan oder als koordinierter [Event-Worker](#1011-ereignisgesteuerte-worker-opt-in) eingerichtet sein.
 - Nur Abschlüsse **nach** der Aktivierung werden benachrichtigt; nichts wird nachgesendet.
 - Bestätigte Ablehnungen (z. B. HTTP 4xx, SMTP 4xx/5xx, fehlendes Token) werden höchstens fünfmal wiederholt (nach `Retry-After` bzw. zehn Minuten).
 - Bei unklarem Ausgang (Timeout, Verbindungsabbruch, HTTP 5xx) wird **nicht** automatisch wiederholt, um Doppelversand zu vermeiden. Klärung über Exchange Message Trace und die Belege unter `decisions/email-notifications/<Check-in-ID>/`; Testaufträge unter `decisions/email-tests/<Test-ID>/`. Belege nicht löschen.
@@ -778,7 +780,7 @@ Alle Fehler enden mit Exitcode **1**; vor dem ersten Schreibversuch werden keine
 
 ### 10.7 Audit-Daten per WORM schützen
 
-Der Audit-Trail wird dauerhaft gespeichert, ist ohne WORM-Richtlinie aber **nicht revisionssicher**. Im Tab **Allgemein** lässt sich der Container `audit` einmalig mit einer **gesperrten, unveränderlichen Aufbewahrungsrichtlinie** schützen:
+Der Audit-Trail wird dauerhaft gespeichert, ist ohne WORM-Richtlinie aber **nicht revisionsgesichert**. Im Tab **Allgemein** lässt sich der Container `audit` einmalig mit einer **gesperrten, unveränderlichen Aufbewahrungsrichtlinie** schützen:
 
 1. Azure-Status prüfen; bei **Nicht bestaetigt** zuerst **Azure-WORM-Status neu laden**.
 2. Aufbewahrungsdauer in Tagen eingeben (**1 bis 146.000**; es gibt bewusst keine Vorgabe – legen Sie die Frist vorab organisatorisch fest).
@@ -842,7 +844,7 @@ Gut zu wissen:
 - Bereits eingereichte Dateien und bestehende Berichte behalten ihre ursprünglichen Scanner-Versionen; alte Scanner bleiben im Image erhalten.
 - Während der Aktivierung können neue Check-ins kurz mit einer verständlichen Fehlermeldung gesperrt sein.
 - Der Vorgang wird auditiert und nach einem Neustart der Web-App fortgesetzt. **Installierte Versionen und Update-Status neu laden** aktualisiert nur Status und Fortschritt – nach neuen Versionen sucht **Auf Updates prüfen**.
-- Ein unbestätigter Buildstart wird nicht automatisch wiederholt. Bei unklarem Status zuerst Build und Worker im Azure-Portal prüfen; danach **Vorgang nach Azure-Prüfung freigeben** (nur möglich, wenn das bisherige Image unverändert bestätigt ist).
+- Ein unbestätigter Build-Start wird nicht automatisch wiederholt. Bei unklarem Status zuerst Build und Worker im Azure-Portal prüfen; danach **Vorgang nach Azure-Prüfung freigeben** (nur möglich, wenn das bisherige Image unverändert bestätigt ist).
 
 > [!IMPORTANT]
 > - Bei bestehenden Installationen zuerst **Signer, Web und Analyse-Worker gemeinsam** mit dem aktuellen Installationspaket aktualisieren ([Update](#12-update)).
@@ -853,7 +855,7 @@ Gut zu wissen:
 
 Die Versionsprüfung braucht keine zusätzlichen Rechte. **Aktualisieren** bleibt aber gesperrt, bis ein Administrator die Vorlage [infra/scanner-updates.bicep](infra/scanner-updates.bicep) bewusst ausführt – sie wird **nicht automatisch** installiert.
 
-Die Vorlage legt zwei benutzerdefinierte Rollen an und weist sie der Systemidentität der Web-App zu: Build-Rechte ausschließlich auf der eigenen Registry und Lese-/Schreibrechte ausschließlich auf dem Analyse-Job. Es gibt keine Contributor-Rolle auf der Resource Group und keine zusätzlichen Signer-Rechte. Eine Build-Berechtigung könnte grundsätzlich beliebige Images in dieser Registry erzeugen; die Anwendung beschränkt sich auf feste Scanner-Buildrezepte.
+Die Vorlage legt zwei benutzerdefinierte Rollen an und weist sie der Systemidentität der Web-App zu: Build-Rechte ausschließlich auf der eigenen Registry und Lese-/Schreibrechte ausschließlich auf dem Analyse-Job. Es gibt keine Contributor-Rolle auf der Resource Group und keine zusätzlichen Signer-Rechte. Eine Build-Berechtigung könnte grundsätzlich beliebige Images in dieser Registry erzeugen; die Anwendung beschränkt sich auf feste Scanner-Builds.
 
 Platzhalter durch Ihre Ressourcennamen ersetzen und aus dem entpackten Installationspaket ausführen:
 
@@ -876,11 +878,11 @@ Der Tab **Betriebsprotokoll** zeigt technische Ereignisse von Web, Analyse, Sign
 | --- | --- |
 | Zeitraum | bis zu sieben Tage |
 | Komponente, Schweregrad | Auswahl wirkt sofort |
-| GUID | Vorgangs-/Einreichungs-GUID, Lauf-ID oder E-Mail-Request-ID |
+| GUID | Vorgangs-/Einreichung-GUID, Lauf-ID oder E-Mail-Request-ID |
 
 Angezeigt werden die neuesten 200 Ereignisse, sortiert nach Ereigniszeit. **Protokoll aktualisieren** lädt neue Einträge; neue Logs erscheinen mit einigen Minuten Verzögerung.
 
-**Was protokolliert wird:** Check-in, Analyseauftrag, Scanner- und KI-Schritte mit Dauer und Befundanzahl, Entscheidungen sowie jeder Signaturschritt (Zertifikatauswahl, Prüfung, Signatur, Verifikation, Abschlussaudit). Die **Vorgangs-GUID** verbindet alle Komponenten eines Check-ins; jeder Worker-Lauf hat zusätzlich eine **Lauf-ID**. E-Mail-Ereignisse nennen eine **Request-ID** für den Abgleich mit Exchange/SMTP. Quelltexte, Dateinamen, E-Mail-Adressen, Tokens und rohe Fehlermeldungen werden **nicht** protokolliert.
+**Was protokolliert wird:** Check-in, Analyseauftrag, Scanner- und KI-Schritte mit Dauer und Befundanzahl, Entscheidungen sowie jeder Signaturschritt (Zertifikatsauswahl, Prüfung, Signatur, Verifikation, Abschlussaudit). Die **Vorgangs-GUID** verbindet alle Komponenten eines Check-ins; jeder Worker-Lauf hat zusätzlich eine **Lauf-ID**. E-Mail-Ereignisse nennen eine **Request-ID** für den Abgleich mit Exchange/SMTP. Quelltexte, Dateinamen, E-Mail-Adressen, Tokens und rohe Fehlermeldungen werden **nicht** protokolliert.
 
 <details>
 <summary><b>Einrichtung (Log Analytics)</b></summary>
@@ -945,7 +947,7 @@ Voraussetzungen: Web-App, Analyse und Signer sind gemeinsam auf dem aktuellen St
 4. Die Fortschrittsanzeige bis zur Bestätigung der gespeicherten Azure-Konfiguration verfolgen. **Status neu laden** aktualisiert die Anzeige; der Vorgang läuft auch nach Schließen der Seite weiter und wird nach einem normalen Web-App-Neustart fortgesetzt.
 5. Nach der ersten Aktivierung einen neuen Check-in, Freigabe und Ablehnung sowie einen E-Mail-Test einschließlich Audit prüfen. Auch leere Queues, Outbox-Wiederanlauf und gegebenenfalls einen Scanner-Prüflauf kontrollieren. Die Speicherbestätigung prüft die **Konfiguration**, nicht die tatsächliche Signaturverarbeitung oder E-Mail-Zustellung.
 
-Beim Anwenden pausiert die Anwendung neue Schreibzugriffe und Worker-Starts, wartet auf laufende Webanfragen und Worker und richtet bei Bedarf die private Outbox, die festgelegten Queues und Datenzugriffsrechte ein. Anschließend werden Trigger und Worker-Konfiguration umgestellt und aus Azure zurückgelesen. **Laufende Worker werden nicht abgebrochen; ein Neustart der Web-App ist nicht erforderlich.** Images, Scanner-Versionen, Identitäten, Geheimnisreferenzen und übrige Einstellungen bleiben erhalten. Ein deaktivierter Signer bleibt deaktiviert.
+Beim Anwenden pausiert die Anwendung neue Schreibzugriffe und Worker-Starts, wartet auf laufende Webanfragen und Worker und richtet bei Bedarf die private Outbox, die festgelegten Queues und Datenzugriffsrechte ein. Anschließend werden Trigger und Worker-Konfiguration umgestellt und aus Azure zurück gelesen. **Laufende Worker werden nicht abgebrochen; ein Neustart der Web-App ist nicht erforderlich.** Images, Scanner-Versionen, Identitäten, Geheimnisreferenzen und übrige Einstellungen bleiben erhalten. Ein deaktivierter Signer bleibt deaktiviert.
 
 Bei einer Fehlermeldung oder unklarem Azure-Ergebnis zunächst **Status neu laden** und Ursache bzw. Azure-Konfiguration prüfen; nicht blind erneut speichern. Ein blockierter Vorgang hält Schreibzugriffe weiter an. Nach der Prüfung setzt erneutes Speichern desselben Ziels den Vorgang fort; **Zeitgesteuert** kann als kontrollierter Rückweg gewählt werden. Scanner-Updates und Worker-Umstellungen können nicht gleichzeitig gestartet werden; auch externe Installations-/Anwendungsupdates nicht parallel ausführen.
 
@@ -985,7 +987,7 @@ Diese Vorlage wird **nicht automatisch** durch Installation oder Update ausgefü
 - Queues: `code-analysis` (Analyse), `code-signing` (Signer) und `code-signing-poison` (Fehlerqueue). Nach fünf erfolglosen Versuchen landen technische Fehler in der Fehlerqueue und unter `worker-events/quarantine/`.
 - Signer-Aufträge sind geleast; Duplikate lösen keine zweite Aktion aus. **Unklarer Mailversand wird nie blind wiederholt.**
 - Beim ersten Einschalten werden vorhandene Aufträge übernommen. Die manuelle Aktivierung verwendet den Marker `worker-events/bootstrap/completed`, die Web-Umstellung einen vorgangsspezifischen Marker unter `worker-events/bootstrap/<Vorgangs-ID>/completed`. Beide bestätigen die Übernahme, nicht die Verarbeitung.
-- Event-Regeln: `minExecutions: 0`, `maxExecutions: 1`, Pollingintervall 60 s, `queueLength: '1'`, `queueLengthStrategy: 'visibleonly'`. KEDA fragt die Queue weiterhin ab – es ist kein reiner Push-Trigger.
+- Event-Regeln: `minExecutions: 0`, `maxExecutions: 1`, Polling-Intervall 60 s, `queueLength: '1'`, `queueLengthStrategy: 'visibleonly'`. KEDA fragt die Queue weiterhin ab – es ist kein reiner Push-Trigger.
 
 </details>
 
@@ -1017,7 +1019,7 @@ az deployment group what-if `
 
 Nur verwenden, wenn die Umstellung **nicht über die Weboberfläche** erfolgt. Die beiden Wege nicht parallel ausführen.
 
-1. **Vorbereiten:** Neue Check-ins und Freigaben pausieren, laufende Ausführungen abschließen lassen. Alle drei Komponenten gemeinsam aktualisieren – noch **ohne** Triggerwechsel. Image-Digests, Scanner-Nachweise, Konfiguration, Identitäten und Rollenzuweisungen sichern.
+1. **Vorbereiten:** Neue Check-ins und Freigaben pausieren, laufende Ausführungen abschließen lassen. Alle drei Komponenten gemeinsam aktualisieren – noch **ohne** Trigger-Wechsel. Image-Digests, Scanner-Nachweise, Konfiguration, Identitäten und Rollenzuweisungen sichern.
 2. **Infrastruktur:** Die freigegebene Outbox-/Queue-Infrastruktur bereitstellen und RBAC-Propagation abwarten. Web-App: `ANALYSIS_QUEUE=code-analysis` und `SIGNING_QUEUE=code-signing`; beide Worker: `SIGNING_QUEUE=code-signing`.
 3. **Einschalten:** `WORKER_EVENT_TRIGGERS=true` zuerst in Web, dann in Analyse und Signer setzen; Zeitpläne vorerst behalten. Migrationsmarker und Outbox prüfen. Ein neuer Check-in, eine manuelle Freigabe **und** eine Ablehnung, die Freigabe-Benachrichtigung und ein E-Mail-Test müssen inklusive Audit funktionieren – sonst nicht fortfahren.
 4. **Trigger umstellen:** Erst jetzt beide Jobs auf die Event-Regeln umstellen. Die Vorlagen [infra/analysis.bicep](infra/analysis.bicep) und [infra/signing.bicep](infra/signing.bicep) haben dafür den standardmäßig ausgeschalteten Parameter `eventDriven`. **Vorhandene Jobs nicht ungeprüft neu bereitstellen:** Ein geprüfter Konfigurations-Patch muss Images, Scanner-Versionen, Tags, Registry-/Key-Vault-Bindungen und alle übrigen Einstellungen erhalten.
@@ -1046,11 +1048,13 @@ Exitcode `0` und `Signature valid …` bedeuten: Datei unverändert und vom ange
 
 ## 12. Update
 
-Die Anwendungsversion behält das Format `<major>.<minor>.<YYYYMMDD><counter>`. Builds aus `main` haben keinen Zusatz (zum Beispiel `1.0.2026120401`); alle anderen Branches erhalten den Branch-Namen als Zusatz (`1.0.2026120401-dev` auf `dev`). Für Image-Tags ungeeignete Zeichen werden durch Bindestriche ersetzt, etwa `feature/ui` durch `feature-ui`. Die angezeigte Version, das Installationspaket und die Worker-Image-Tags verwenden diese branchabhängige Version; die npm-Paketversion ist davon unabhängig.
+Die Anwendungsversion behält das Format `<major>.<minor>.<YYYYMMDD><counter>`. Builds aus `main` haben keinen Zusatz (zum Beispiel `1.0.2026120401`); alle anderen Branches erhalten den Branch-Namen als Zusatz (`1.0.2026120401-dev` auf `dev`). Für Image-Tags ungeeignete Zeichen werden durch Bindestriche ersetzt, etwa `feature/ui` durch `feature-ui`. Die angezeigte Version, das Installationspaket und die Worker-Image-Tags verwenden diese Branch abhängige Version; die npm-Paketversion ist davon unabhängig.
 
-Entwicklungen erfolgen auf `dev`. Änderungen gelangen ausschließlich über einen manuell gemergten `dev` -> `main` Pull Request nach erfolgreichen CI- und Quellbranch-Prüfungen in die geschützte `main`. Direkte Pushes, Force-Pushes und das Löschen sind auch für Administratoren gesperrt. Eine zweite Person muss nicht zwingend genehmigen. Details zu lokalen Hooks, Build-Metadaten und Quellarchiven stehen in [DEVELOPER.md](DEVELOPER.md#versions-hook-and-installation-package).
+Entwicklungen erfolgen auf `dev`. Änderungen gelangen ausschließlich über einen manuell zusammengefügten `dev` -> `main` Pull Request nach erfolgreichen CI- und Quellbranch-Prüfungen in die geschützte `main`. Direkte Pushes, Force-Pushes und das Löschen sind auch für Administratoren gesperrt. Eine zweite Person muss nicht zwingend genehmigen. Details zu lokalen Hooks, Build-Metadaten und Quellarchiven stehen in [DEVELOPER.md](DEVELOPER.md#versions-hook-and-installation-package).
 
-1. Installations-ZIP der gewünschten Version herunterladen und in einen **neuen** Ordner entpacken (nicht über ein vorhandenes Paket).
+Erfolgreiche CI-Builds auf `main` veröffentlichen ein [GitHub Release](https://github.com/Kili69/automated-codesigning/releases) mit dem Tag `v<Anwendungsversion>` und `automated-codesigning-<Anwendungsversion>-installation.zip`. Es enthält das vollständige, geprüfte Installationspaket einschließlich vorgebauter Webanwendung und Produktionsabhängigkeiten. Das automatisch von GitHub angebotene **Source code**-ZIP ist kein Installationspaket. Entwicklungs- und PR-Builds veröffentlichen keine stabilen Releases. Falls kein automatischer Lauf startet, `CI` manuell auf `main` ausführen; bestehende veröffentlichte Releases werden nicht überschrieben.
+
+1. Das **Installations-ZIP-Asset** der gewünschten Release-Version herunterladen und in einen **neuen** Ordner entpacken (nicht über ein vorhandenes Paket).
 2. Laufende Analysen abschließen lassen und während des Updates keine Dateien einreichen.
 3. Im Ordner mit `package-manifest.json` ausführen:
 
@@ -1115,7 +1119,7 @@ az webapp log tail -g $rg -n $app
 | --- | --- | --- |
 | Status bleibt „Noch nicht gestartet“ | Analyse nicht aktiviert oder Job läuft nicht | `ASYNC_POWERSHELL_ANALYSIS=true` prüfen; Ausführungen von `job-pssa-*` ansehen |
 | „Analyse fehlgeschlagen“ bei KI-Analyse | Foundry nicht erreichbar, Zeitlimit oder ungültige Modellantwort | Fehlertext im Auditor-Bericht prüfen; kleine Skripte können per Warndialog freigegeben werden, große nicht |
-| HTTP 429; großer Check-in fehlt bei den Freigaben | Anfrage- oder Tokenlimit des Modells erreicht | Analyse-Worker aktualisieren; Modellkapazität unter **Administration → Analyse** erhöhen (Mehrkosten); Datei neu einreichen |
+| HTTP 429; großer Check-in fehlt bei den Freigaben | Anfrage- oder Token-Limit des Modells erreicht | Analyse-Worker aktualisieren; Modellkapazität unter **Administration → Analyse** erhöhen (Mehrkosten); Datei neu einreichen |
 | HTTP 400 „KI-Limit: 24000 Zeichen“ beim Check-in | ältere Version mit Gesamtdatei-Limit | alle Komponenten aktualisieren |
 | Nachrichten in `code-analysis-poison` | Auftrag fünfmal fehlgeschlagen | Fehlerdetails in der Nachricht; Ursache beheben, Datei neu einreichen |
 | Status „Nicht bestätigt“ (`UNCERTAIN`) | Nachweise fehlen oder wurden verändert | Audit der GUID prüfen; nicht erneut hochladen, sondern Ursache klären |
@@ -1153,9 +1157,9 @@ az webapp log tail -g $rg -n $app
 - Storage und Key Vault sind nur privat erreichbar. Webanwendung und Foundry sind öffentlich erreichbar, aber vollständig durch Entra-Anmeldung geschützt.
 - Private Schlüssel sind nicht exportierbar; Signaturen entstehen nur im Key Vault.
 - MFA oder phishing-resistente Authentifizierung werden über Entra-Richtlinien (Conditional Access) erzwungen – die Anwendung aktiviert das nicht selbst.
-- Audit-Daten sind dauerhaft, ohne gesperrte WORM-Richtlinie aber **nicht revisionssicher**.
+- Audit-Daten sind dauerhaft, ohne gesperrte WORM-Richtlinie aber **nicht revisionsgesichert**.
 - Ohne Zeitstempel ist eine Signatur nur bis zum Ablauf des Zertifikats prüfbar. Bei Python, Java und JavaScript prüft das Prüfskript den Bezug des Zeitstempels zur Signatur, nicht die Vertrauenskette der Zeitstempelstelle. Eine Sperrprüfung (CRL/OCSP) findet nicht statt.
-- Signiert wird mit RSA (`RS256` bzw. Authenticode mit SHA-256) – das ist **nicht quantensicher**. Die Lösung ist auf einen späteren Wechsel zu Post-Quanten-Verfahren wie ML-DSA vorbereitet, sobald Azure Key Vault (und für PowerShell Windows Authenticode) dies unterstützt. Details: [DEVELOPER.md](DEVELOPER.md#rfc-3161-and-algorithm-agility).
+- Signiert wird mit RSA (`RS256` bzw. Authenticode mit SHA-256) – das ist **nicht Quanten sicher**. Die Lösung ist auf einen späteren Wechsel zu Post-Quanten-Verfahren wie ML-DSA vorbereitet, sobald Azure Key Vault (und für PowerShell Windows Authenticode) dies unterstützt. Details: [DEVELOPER.md](DEVELOPER.md#rfc-3161-and-algorithm-agility).
 - Ein Requestor kann auch Approver sein; das **Vier-Augen-Prinzip wird nicht technisch erzwungen** (siehe [Abschnitt 5](#5-wann-automatisch-signiert-wird--und-wann-ein-approval-nötig-ist)).
 - Im optionalen Event-Modus erteilen Queue-Nachrichten keine Signaturberechtigung; jede Signierung wird weiterhin gegen Hash, Analyse, Freigabe, Zertifikat und Audit geprüft.
 - Das optionale Betriebsprotokoll enthält keine Quelltexte, Dateinamen, Adressen oder Tokens und ersetzt weder das Audit noch einen Zustellnachweis. Eine angenommene E-Mail ist **kein Zustellnachweis**.

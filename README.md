@@ -255,6 +255,8 @@ The **Automatic signing** slider (Administration → Analysis → *Approval befo
 > [!TIP]
 > **Four-eyes principle:** If submission and approval must be performed by different people, assign the requestor and approver roles to **disjoint Entra groups**. The application does not enforce this technically – a member of both groups could approve their own submission.
 
+<!-- -->
+
 > [!NOTE]
 > “No concerns detected” is **not a security guarantee**. Responsibility for the code remains with the submitter and, in the case of manual approval, also with the approver.
 
@@ -296,7 +298,7 @@ An administrator is anyone with an active Azure **Owner** or **Contributor** rol
 - [ ] Permissions to create an app registration and a service principal.
 - [ ] Admin consent for both Microsoft Graph application permissions **GroupMember.ReadBasic.All** and **Group.ReadBasic.All**.
 - [ ] Entra security groups for requestors, approvers and auditors (can also be created and assigned after installation).
-- [ ] Optional: Microsoft Authenticator for passwordless sign-in.
+- [ ] Optional: Microsoft Authenticator for password less sign-in.
 
 ### Signing
 
@@ -605,7 +607,7 @@ Details: [Microsoft certreq documentation](https://learn.microsoft.com/en-us/win
 #### Option B: Import an existing PFX
 
 1. Under **Import an existing PFX**, select a `.pfx` or `.p12` file (max. 512,000 bytes) – the import dialog opens.
-2. Enter the password and select **Verify password** (leave empty for a passwordless PFX). An incorrect password displays **Incorrect password**; the dialog stays open. Verification itself creates nothing in Key Vault.
+2. Enter the password and select **Verify password** (leave empty for a password less PFX). An incorrect password displays **Incorrect password**; the dialog stays open. Verification itself creates nothing in Key Vault.
 3. After successful verification, enter the certificate name (1–64 characters) and confirm with **Import certificate**.
 4. Check for **READY** status and key protection in the certificate list.
 
@@ -1050,7 +1052,9 @@ The application version keeps the format `<major>.<minor>.<YYYYMMDD><counter>`. 
 
 Development takes place on `dev`. Changes reach protected `main` only through a manually merged `dev` -> `main` pull request after successful CI and source-branch checks; direct pushes, force pushes and deletion are blocked, including for administrators. A second person's approval is not mandatory. See [DEVELOPER.md](DEVELOPER.md#versions-hook-and-installation-package) for the local hooks, build metadata and source-archive instructions.
 
-1. Download the installation ZIP for the desired version and extract it into a **new** folder (not over an existing package).
+Successful `main` CI builds publish a [GitHub Release](https://github.com/Kili69/automated-codesigning/releases) tagged `v<application-version>` with `automated-codesigning-<application-version>-installation.zip`. It contains the complete, verified installation package, including the prebuilt web application and production dependencies. GitHub's automatic **Source code** ZIP is not an installation package. Development and PR builds do not publish stable releases. If an automatic run does not start, manually run `CI` on `main`; existing published releases are not overwritten.
+
+1. Download the **installation ZIP asset** for the desired release and extract it into a **new** folder (not over an existing package).
 2. Let ongoing analyses finish and do not submit files during the update.
 3. Run from the folder containing `package-manifest.json`:
 

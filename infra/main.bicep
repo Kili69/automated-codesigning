@@ -260,7 +260,7 @@ resource app 'Microsoft.Web/sites@2024-11-01' = {
         { name: 'FOUNDRY_ENDPOINT', value: 'https://${foundry.name}.openai.azure.com' }
         { name: 'FOUNDRY_DEPLOYMENT', value: model.name }
         { name: 'FOUNDRY_MAX_CODE_CHARACTERS', value: '24000' }
-      ], enableAdministration ? [{ name: 'KEY_VAULT_URI', value: 'https://${names.vault}.vault.azure.net/' }] : [])
+      ], enableAdministration ? [{ name: 'KEY_VAULT_URI', value: 'https://${names.vault}${environment().suffixes.keyvaultDns}/' }] : [])
     }
   }
 }

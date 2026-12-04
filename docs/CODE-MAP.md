@@ -179,13 +179,14 @@ PowerShell entry scripts contain detailed English comment-based help. Use `Get-H
 | [scripts/Installation-Package.ps1](../scripts/Installation-Package.ps1) | Detect packaged mode, validate v2 manifest paths/hashes/web artifact and read the compiled version without Node.js or a source checkout. |
 | [scripts/Scanner-Versions.ps1](../scripts/Scanner-Versions.ps1) | Normalize/preserve job tags, publish verified image/version protocol proof and inject trusted scanner history into generated analysis build contexts. |
 | [scripts/build-package.mjs](../scripts/build-package.mjs) | Recreate dedicated install-package output and a deployable web ZIP with production dependencies; emit per-file hashes/version/source manifest, not publisher signing. |
+| [scripts/Release-Package.ps1](../scripts/Release-Package.ps1) | Verify a stable package's manifest and tested commit, then archive all installation files without hidden-file loss or overwriting existing ZIPs. |
 | [scripts/install-hooks.mjs](../scripts/install-hooks.mjs) | Install/configure the repository's version/test/package commit hook, with Git/path validation. |
 | [scripts/update-version.mjs](../scripts/update-version.mjs) | Compute version from committed/staged state and date, safely stage the application-version file and reject invalid/rollback cases. |
 | [scripts/build-version.mjs](../scripts/build-version.mjs) | Stamp the compiled version with the source branch outside main without changing the tracked numeric base. |
 | [scripts/verify-detached.mjs](../scripts/verify-detached.mjs) | Standalone recipient CLI to verify original bytes/signature against a trusted fingerprint and optional timestamp relationship; no npm/Azure requirement. |
 | [.githooks/pre-commit](../.githooks/pre-commit) | Version bump/stage, isolated test execution and generated-package refresh; failure prevents the local commit. |
 | [.githooks/pre-push](../.githooks/pre-push) | Block internal agent refs, configured private-history ancestry and local-only branch exports. |
-| [.github/workflows/ci.yml](../.github/workflows/ci.yml), [.github/workflows/main-policy.yml](../.github/workflows/main-policy.yml) | Read-only application/infrastructure CI and trusted same-repository dev-to-main source checks. |
+| [.github/workflows/ci.yml](../.github/workflows/ci.yml), [.github/workflows/main-policy.yml](../.github/workflows/main-policy.yml) | Read-only application/infrastructure tests and main packaging, isolated release publication, and trusted same-repository dev-to-main source checks. |
 
 ## Container assets and scanner pins
 
@@ -248,6 +249,7 @@ The package script explicitly selects core suites. Real external-tool suites and
 | [package.json](../package.json) | Project license identifier, ESM/runtime requirement, dependencies and exact build/test/start/package/hook commands. |
 | [package-lock.json](../package-lock.json) | Reproducible dependency graph consumed by `npm ci`; not manually maintained API documentation. |
 | [tsconfig.json](../tsconfig.json) | Strict NodeNext TypeScript application/test compilation into `dist/`. |
+| [.markdownlint.json](../.markdownlint.json) | Allows the documentation's specific layout/badge/collapsible HTML elements and unwrapped prose/tables without disabling inline-HTML validation. |
 | [.env.sample](../.env.sample) | Safe local defaults and example production setting names, no production credentials. |
 | [.dockerignore](../.dockerignore) | Excludes unrelated files from container build contexts; generated minimal contexts remain an additional control. |
 | [.gitignore](../.gitignore) | Keeps generated/local/dependency outputs outside maintained source. |

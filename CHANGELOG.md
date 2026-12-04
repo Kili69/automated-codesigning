@@ -1,48 +1,52 @@
 # Changelog
 
-Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokumentiert. Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Die npm-Paketversion folgt [Semantic Versioning](https://semver.org/lang/de/); die angezeigte Anwendungsversion hat das Format `<major>.<minor>.<YYYYMMDD><Zähler>` (siehe [DEVELOPER.md](DEVELOPER.md#versionierung)).
+All notable changes to this project are documented in this file. This changelog is maintained in English and follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The npm package version follows [Semantic Versioning](https://semver.org/); the displayed application version uses the format `<major>.<minor>.<YYYYMMDD><counter>` (see [DEVELOPER.md](DEVELOPER.md#versions-hook-and-installation-package)).
 
 ## [Unreleased]
 
+### Added
+
+- Publish a complete, verified installation ZIP as a versioned GitHub Release after successful `main` CI, with manual recovery for missed runs and protection against overwriting existing releases.
+
 ## [1.0.0] – 2026-11-10
 
-Erste stabile Version (Anwendungsversion `1.0.2026111003`). Sie fasst den bisherigen Pilotstand (Versionen `0.1.x`) zusammen.
+First stable release (application version `1.0.2026111003`), consolidating the previous pilot releases (versions `0.1.x`).
 
-### Hinzugefügt
+### Added
 
-- **Check-in** für einzelne UTF-8-Dateien (`.ps1`, `.py`, `.java`, `.js`, bis 1.000.000 Bytes) mit Beschreibung und Abteilung, dauerhafter Speicherung in privatem Azure Blob Storage und Audit-GUID je Einreichung.
-- **Statusansicht** für Requestoren mit Check-in-Auswahl, horizontalem Prozessstatus, Sicherheitsbewertung und eingeklapptem Audit-Trail; der Status aktualisiert sich automatisch.
-- **Asynchrone Analyse** in einem isolierten Container-Apps-Job: PSScriptAnalyzer 1.25.0 (PowerShell), Semgrep 1.184.0 mit kuratierten Sicherheitsregeln (Python, Java, JavaScript), Gitleaks 8.30.1 (Secrets) und eine KI-Sicherheitsbewertung über Azure AI Foundry (Promptversion `scanner-review-v5`, ein Korrekturversuch).
-- **Sicherheitsbewertung** nach Richtlinie `security-rating-v2` mit vier Risikostufen; automatische Freigabe ausschließlich bei „Kein Sicherheitsrisiko erkannt“.
-- **Drei fachliche Rollen:** Code-Signing Requestor (Einreichen), Approver (nur ausstehende Freigaben entscheiden) und Auditor (alle Check-ins und Freigaben lesen). Alle drei Gruppenlisten sind in der Administration verwaltbar; bestehende Installationen übernehmen die bisherige Approver-Gruppe.
-- **Approver-Seite** mit Auswahlliste der ausstehenden Freigaben, kompakter Ergebnisübersicht (KI-Zusammenfassung, Approval-Status, Approver, Bemerkung), einklappbaren Scanner-Details und Prüfverlauf.
-- **Zeitstempel (RFC 3161):** optionaler Zeitstempelserver in der Administration (Formatprüfung und Test-Zeitstempel beim Speichern). Die URL wird beim Check-in gebunden; PowerShell erhält eine Authenticode-Gegensignatur, Python/Java/JavaScript ein Zeitstempel-Token in der `.sig.json`. Schlägt der Zeitstempel fehl, wird ohne Zeitstempel signiert, die Datei bleibt verfügbar und eine Warnung erscheint auf Check-in-, Approver- und Auditor-Seite sowie im Audit.
-- **Signaturzertifikat je Code-Signing-Requestor-Gruppe:** Zuordnung in der Administration; das Zertifikat wird beim Check-in an die Einreichung gebunden und vom Signaturdienst verwendet. Ohne Zuordnung gilt das gültige Zertifikat mit der längsten Laufzeit. Ein abgelaufenes zugeordnetes Zertifikat bricht Check-in und Approval mit Fehlermeldung ab; mehrdeutige Zuordnungen lehnen den Check-in ab. Zertifikatsfehler des Signaturdienstes werden einmalig auditiert und nicht minütlich wiederholt.
-- **Freigabe trotz abgebrochener Analyse:** manuelles Approval nach ausdrücklich bestätigtem Warndialog; die Bestätigung wird in der auditierten Entscheidung gespeichert.
-- **Signierdienst** als separater Job mit nicht exportierbaren Key-Vault-Schlüsseln: Authenticode (OpenAuthenticode 0.6.3) für PowerShell, separate RS256-Signaturdatei (`<Datei>.sig.json`) für Python, Java und JavaScript sowie das Prüfskript `scripts/verify-detached.mjs`.
-- **Kryptoagilität:** zentrale Algorithmen-Registry (`src/signing/algorithms.ts`) für Schlüsseltypen, Key-Vault-Signatur, Verifikation und Authenticode-Hash als Vorbereitung auf Post-Quanten-Signaturen (ML-DSA). Das Prüfskript erkennt den Algorithmus aus der Signaturdatei und meldet unbekannte Algorithmen ausdrücklich.
-- **Auditor-Seite** mit Auswahlliste aller Check-ins, Dateisuche (Dateiname oder Audit-GUID) und gut lesbarem Audit-Trail: Schritte in Prozessreihenfolge, in einklappbaren Phasen mit Zusammenfassung, mit sekundengenauer Zeit, Zeit seit Check-in-Beginn, ausführender Person bzw. Systemdienst und Ergebnis; darunter die Ergebnisse im Detail (schreibgeschützt).
-- **Administration** für Azure-Owner/-Contributor der Resource Group: Entra-Gruppen je Rolle (Code-Signing Requestor, Approver, Auditor) als Auswahlliste mit sofortigem, auditiertem Speichern sowie Verwaltung von Code-Signing-Zertifikaten (PFX-Import, CSR im Key Vault, Import der CA-Antwort).
-- **Entra-Anmeldung** über App Service Authentication mit Managed-Identity-Federation, Gruppenprüfung über Microsoft Graph und optionaler kennwortloser Anmeldung.
-- **Installationsskript** `scripts/Install-Azure.ps1` und neues **Update-Skript** `scripts/Update-Azure.ps1` (Signer → Web → Analyse, Prüfung und automatisches Rollback).
-- **Installationspaket** `installationpackage/`: wird vom Commit-Hook nach erfolgreichen Tests (bzw. mit `npm run package`) aus dem gebauten Stand erzeugt; Installation und Live-Update laufen aus diesem Verzeichnis. Install- und Update-Skript prüfen Manifest-Hashes und Version gegen den Quellcode und führen die Tests im Quellcode aus.
-- Dokumentation: überarbeitete `README.md` mit Screenshots des Check-in- und Approval-Prozesses, neue `DEVELOPER.md` und dieser Changelog.
+- **Check-in** for individual UTF-8 files (`.ps1`, `.py`, `.java`, `.js`, up to 1,000,000 bytes), including a description and department, persistent storage in private Azure Blob Storage and an audit GUID for each submission.
+- **Requestor status page** with check-in selection, horizontal process status, security assessment and a collapsed audit trail; the status refreshes automatically.
+- **Asynchronous analysis** in an isolated Container Apps Job: PSScriptAnalyzer 1.25.0 (PowerShell), Semgrep 1.184.0 with curated security rules (Python, Java, JavaScript), Gitleaks 8.30.1 (secrets) and an AI security assessment through Azure AI Foundry (prompt version `scanner-review-v5`, one correction attempt).
+- **Security assessment** under the `security-rating-v2` policy with four risk levels; automatic approval only when no security risk is detected.
+- **Three business roles:** Code-Signing Requestor (submit files), Approver (decide pending approvals only) and Auditor (read all check-ins and approvals). All three group lists can be managed in Administration; existing installations retain the previous approver group.
+- **Approver page** with pending approval selection, a compact results overview (AI summary, approval status, approver, comment), collapsible scanner details and assessment history.
+- **Timestamps (RFC 3161):** optional timestamp server in Administration (format validation and a test timestamp when saving). The URL is bound at check-in; PowerShell receives an Authenticode countersignature, while Python/Java/JavaScript receive a timestamp token in the `.sig.json` file. If timestamping fails, signing proceeds without a timestamp, the file remains available and a warning appears on the Check-in, Approver and Auditor pages and in the audit trail.
+- **Signing certificate per Code-Signing Requestor group:** assigned in Administration; the certificate is bound to the submission at check-in and used by the signing service. Without an assignment, the valid certificate with the latest expiration date is used. An expired assigned certificate blocks check-in and approval with an error; ambiguous assignments reject the check-in. Certificate errors from the signing service are audited once rather than repeated every minute.
+- **Approval after interrupted analysis:** manual approval after explicitly confirming a warning dialog; the confirmation is stored with the audited decision.
+- **Signing service** as a separate job with non-exportable Key Vault keys: Authenticode (OpenAuthenticode 0.6.3) for PowerShell, a detached RS256 signature file (`<File>.sig.json`) for Python, Java and JavaScript, and the `scripts/verify-detached.mjs` verification script.
+- **Cryptographic agility:** a central algorithm registry (`src/signing/algorithms.ts`) for key types, Key Vault signing, verification and Authenticode hashing, preparing for post-quantum signatures (ML-DSA). The verification script detects the algorithm from the signature file and explicitly reports unknown algorithms.
+- **Auditor page** with selection of all check-ins, file search (filename or audit GUID) and a readable audit trail: steps in process order, grouped into collapsible phases with summaries, timestamps to the second, elapsed time since check-in began, the acting user or system service and the result; detailed read-only results follow below.
+- **Administration** for Azure Owners/Contributors of the resource group: Entra group selectors for each role (Code-Signing Requestor, Approver, Auditor) with immediate, audited saving, plus code-signing certificate management (PFX import, CSR in Key Vault, CA response import).
+- **Entra sign-in** through App Service Authentication with managed identity federation, group checks through Microsoft Graph and optional password less sign-in.
+- **Installation script** `scripts/Install-Azure.ps1` and a new **update script** `scripts/Update-Azure.ps1` (Signer → Web → Analysis, verification and automatic rollback).
+- **Installation package** `installationpackage/`: generated from the built application by the commit hook after successful tests (or with `npm run package`); installation and live updates run from this directory. The installation and update scripts validate manifest hashes and the version against the source code and run the source tests.
+- Documentation: revised `README.md` with screenshots of the check-in and approval workflow, a new `DEVELOPER.md` and this changelog.
 
-### Geändert
+### Changed
 
-- Anwendungsversion auf Major/Minor `1.0` und npm-Paketversion auf `1.0.0` angehoben.
-- Standardwerte für Neuinstallationen: Resource Group `RG-Codesigning`, Region Deutschland (`germanywestcentral`) und Modell-SKU `DataZoneStandard` (Verarbeitung in der EU-Datenzone). Bestehende Modelldeployments behalten ihre SKU; `Update-Azure.ps1` verwendet ebenfalls `RG-Codesigning` als Default. Beispielmodell in der Dokumentation ist `gpt-4.1` `2025-04-14`, da `gpt-4o` für neue Deployments abgekündigt ist.
+- Increased the application major/minor version to `1.0` and the npm package version to `1.0.0`.
+- Defaults for new installations: resource group `RG-Codesigning`, Germany region (`germanywestcentral`) and model SKU `DataZoneStandard` (processing within the EU data zone). Existing model deployments retain their SKU; `Update-Azure.ps1` also defaults to `RG-Codesigning`. The documentation uses `gpt-4.1` `2025-04-14` as its example model because `gpt-4o` is retired for new deployments.
 
-### Behoben
+### Fixed
 
-- `Install-Azure.ps1` brach unter Windows bei Microsoft-Graph-Abfragen ab, weil `az.cmd` das `&` in Query-Strings als Befehlstrenner interpretierte. Query-Parameter werden jetzt als JSON-Datei über `--url-parameters` übergeben.
+- `Install-Azure.ps1` failed on Windows during Microsoft Graph queries because `az.cmd` interpreted `&` in query strings as a command separator. Query parameters are now passed as a JSON file through `--url-parameters`.
 
-### Bekannte Einschränkungen
+### Known limitations
 
-- Audit-Daten sind dauerhaft, ohne gesperrte WORM-Richtlinie aber nicht revisionssicher.
-- Keine Sperrstatusprüfung (CRL/OCSP) der Signaturen; die Vertrauenskette der Zeitstempelstelle wird vom Prüfskript für separate Signaturen nicht geprüft.
-- Signaturen verwenden RSA und sind nicht quantensicher; ML-DSA ist erst nach Verfügbarkeit in Azure Key Vault (und für PowerShell in Windows Authenticode) möglich.
-- Die Analyse ist statisch; sie ersetzt keine menschliche Prüfung und keinen Penetrationstest.
+- Audit data is persistent but not tamper-proof without a locked WORM policy.
+- No signature revocation checking (CRL/OCSP); the detached-signature verification script does not validate the timestamp authority's trust chain.
+- Signatures use RSA and are not quantum-safe; ML-DSA requires support in Azure Key Vault (and, for PowerShell, in Windows Authenticode).
+- Analysis is static; it does not replace human review or penetration testing.
 
 [Unreleased]: https://github.com/Kili69/automated-codesigning/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/Kili69/automated-codesigning/releases/tag/v1.0.0
