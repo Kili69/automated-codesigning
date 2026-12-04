@@ -50,6 +50,8 @@ test("main policy posts a head status only after verifying actual open PR metada
   const stub = `gh() {
     if [ "$2" = "--method" ]; then
       printf 'POSTED %s\\n' "$*"
+    elif [[ "$2" = *"/check-runs?"* ]]; then
+      printf '%s\\n' "$POLICY_CI_URL"
     elif [ "$POLICY_API_FAILURE" = "true" ]; then
       echo "Fixture API read failure" >&2
       return 1
@@ -66,7 +68,7 @@ test("main policy posts a head status only after verifying actual open PR metada
     ["open", "main", "dev", "-", "failure"],
   ]) {
     const result = spawnSync(bash, ["-e", "-o", "pipefail", "-c", `${stub}\n${script}`], {
-      encoding: "utf8", env: { ...process.env, GH_REPO: "example/project", PR_NUMBER: "1",
+      encoding: "utf8", env: { ...process.env, GH_REPO: "example/project", PR_NUMBER: "1", GITHUB_EVENT_NAME: "pull_request_target",
         GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "example/project", GITHUB_RUN_ID: "1",
         POLICY_API_FAILURE: "false", POLICY_METADATA: [state, base, head, repo, "a".repeat(40)].join("\t") },
     });
@@ -82,6 +84,21 @@ test("main policy posts a head status only after verifying actual open PR metada
   assert.notEqual(failed.status, 0);
   assert.doesNotMatch(failed.stdout, /POSTED/);
   assert.match(failed.stderr, /Fixture API read failure/);
+  for (const ciUrl of ["", "https://github.com/example/project/actions/runs/1"]) {
+    const manual = spawnSync(bash, ["-e", "-o", "pipefail", "-c", `${stub}\n${script}`], {
+      encoding: "utf8", env: { ...process.env, GH_REPO: "example/project", PR_NUMBER: "1",
+        GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_SERVER_URL: "https://github.com",
+        GITHUB_REPOSITORY: "example/project", GITHUB_RUN_ID: "2", POLICY_API_FAILURE: "false",
+        POLICY_METADATA: ["open", "main", "dev", "example/project", "a".repeat(40)].join("\t"), POLICY_CI_URL: ciUrl },
+    });
+    assert.ifError(manual.error);
+    assert.equal(manual.status, ciUrl ? 0 : 1, manual.stderr);
+    if (ciUrl) assert.match(manual.stdout, /context=test -f state=success/);
+    else {
+      assert.doesNotMatch(manual.stdout, /context=test/);
+      assert.match(manual.stdout, /Run CI successfully/);
+    }
+  }
 });
 
 test("pre-push blocks old private ancestry and internal refs without replacing the local-only branch guard", () => {

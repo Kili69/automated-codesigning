@@ -14,6 +14,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  checks: read
   statuses: write
 
 jobs:
@@ -45,4 +46,17 @@ jobs:
           if [ "$state" != "success" ]; then
             echo "::error::Main only accepts pull requests from dev in this repository."
             exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            ci_url=$(gh api "repos/$GH_REPO/commits/$head_sha/check-runs?check_name=test&filter=latest" \
+              --jq '.check_runs | map(select(.app.id == 15368 and .conclusion == "success")) | .[0].html_url // empty')
+            if [ -z "$ci_url" ]; then
+              echo "::error::Run CI successfully for the current PR head before manual policy verification."
+              exit 1
+            fi
+            echo "Publishing the verified CI result for the PR head."
+            gh api --method POST "repos/$GH_REPO/statuses/$head_sha" \
+              -f context=test -f state=success \
+              -f description="Verified successful GitHub Actions CI check for this PR head." \
+              -f target_url="$ci_url" --silent
           fi
