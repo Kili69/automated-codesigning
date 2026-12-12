@@ -672,6 +672,8 @@ Im Tab **Analyse** unter **Freigabe vor der Signierung** den Slider **Automatisc
 2. **Zeitstempelserver speichern** – die Anwendung sendet eine Testanfrage (nur ein Zufalls-Hashwert) und speichert nur bei gültiger Antwort.
 3. Die Einstellung gilt ab dem nächsten Check-in. Ein leeres Feld deaktiviert Zeitstempel.
 
+Als selbst gehostete Zeitstempelstelle (TSA) eignet sich beispielsweise [Kili69/yeti-time-stamping](https://github.com/Kili69/yeti-time-stamping), ein anonymer RFC-3161-Dienst. Trage z. B. `https://tsa.example.test/tsa` ein und ersetze den Beispielhostnamen durch den deiner Installation. Der Endpunkt muss sowohl von der Web-App (Testanfrage) als auch vom Signatur-Job erreichbar sein.
+
 [![RFC-3161-Zeitstempelserver](docs/images/configuration-timestamp-en.png)](docs/images/configuration-timestamp-en.png)
 
 Schlägt der Zeitstempel beim Signieren fehl, wird die Datei **ohne Zeitstempel signiert** und trotzdem bereitgestellt; Check-in-, Approver- und Auditor-Seite zeigen dann eine Warnung.
@@ -1043,6 +1045,17 @@ Get-AuthenticodeSignature .\script.signed.ps1
 Get-AuthenticodeSignature .\Example.signed.psm1
 Get-AuthenticodeSignature .\Example.signed.psd1
 ```
+
+**Testmodul:** [CodeSigningExample.psm1](examples/CodeSigningExample/CodeSigningExample.psm1) und sein [Manifest](examples/CodeSigningExample/CodeSigningExample.psd1) enthalten eine harmlose Begrüßungsfunktion. Beide Dateien einzeln zur Bewertung und Signierung einreichen. Zum Importieren der signierten Downloads beide Dateien gemeinsam unter ihren Originalnamen (`CodeSigningExample.psm1` und `CodeSigningExample.psd1`) ablegen; Umbenennen ändert die signierten Inhalte nicht.
+
+Aus dem Repository-Stammverzeichnis das unsignierte Beispiel ausprobieren:
+
+```powershell
+Import-Module .\examples\CodeSigningExample\CodeSigningExample.psd1 -Force
+Get-CodeSigningGreeting -Name 'Ada'
+```
+
+Erwartete Ausgabe: `Hello, Ada!`. Die lokalen Tests `test:pssa` und `test:signing` prüfen auch dieses Beispiel inklusive Import des signierten Moduls und Manipulationserkennung, mit einem kurzlebigen Testzertifikat ohne TSA oder Änderungen am Zertifikatsspeicher.
 
 **Python, Java, JavaScript** – Originaldatei und Signaturdatei mit dem SHA-256-Fingerabdruck des Zertifikats prüfen. Den Fingerabdruck über einen vertrauenswürdigen Kanal vom Administrator beziehen – **nicht** aus der Signaturdatei übernehmen:
 

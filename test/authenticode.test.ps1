@@ -64,6 +64,57 @@ try {
       }
     }
     Write-Output "Authenticode: $count UTF-8/BOM/newline round trips and $count tamper rejections passed; no submitted code executed."
+    $example = Join-Path $PSScriptRoot '..\examples\CodeSigningExample'
+    $moduleDirectory = Join-Path $directory 'CodeSigningExample'
+    [IO.Directory]::CreateDirectory($moduleDirectory) | Out-Null
+    foreach ($extension in @('psm1', 'psd1')) {
+        $originalPath = Join-Path $example "CodeSigningExample.$extension"
+        $path = Join-Path $moduleDirectory "CodeSigningExample.$extension"
+        Copy-Item -LiteralPath $originalPath -Destination $path
+        Set-OpenAuthenticodeSignature -LiteralPath $path -Certificate $certificate -HashAlgorithm SHA256 -IncludeOption EndCertOnly
+        $signed = [IO.File]::ReadAllBytes($path)
+        $job = Join-Path $directory 'example-job.json'
+        @{ file = $path; mode = 'verify'; hashAlgorithm = 'SHA256'; certificate = @{
+            name = 'Synthetic'; certificateId = 'https://kv-test.vault.azure.net/certificates/cs-test/1'
+            keyId = 'https://kv-test.vault.azure.net/keys/cs-test/1'
+            expiresAt = $certificate.NotAfter.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            der = [Convert]::ToBase64String($certificate.RawData); thumbprint = $fingerprint
+        } } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $job -Encoding utf8
+        & (Join-Path $PSScriptRoot '..\worker\signing\sign.ps1') -Job $job
+        & node (Join-Path $PSScriptRoot '..\dist\test\verify-authenticode.js') $originalPath $path $job
+        if ($LASTEXITCODE -ne 0) { throw "Application rejected signed example .$extension." }
+        $signed[0] = $signed[0] -bxor 1
+        [IO.File]::WriteAllBytes($path, $signed)
+        $rejected = $false
+        try { & (Join-Path $PSScriptRoot '..\worker\signing\sign.ps1') -Job $job }
+        catch { $rejected = $true }
+        if (-not $rejected) { throw "Tampered example .$extension was accepted." }
+        & node (Join-Path $PSScriptRoot '..\dist\test\verify-authenticode.js') $originalPath $path $job reject
+        if ($LASTEXITCODE -ne 0) { throw "Application accepted tampered example .$extension." }
+        $signed[0] = $signed[0] -bxor 1
+        [IO.File]::WriteAllBytes($path, $signed)
+    }
+    $manifestPath = Join-Path $moduleDirectory 'CodeSigningExample.psd1'
+    $manifest = Test-ModuleManifest -Path $manifestPath
+    if ($manifest.Version -ne [version]'1.0.0' -or
+        @($manifest.ExportedFunctions.Keys).Count -ne 1 -or
+        -not $manifest.ExportedFunctions.ContainsKey('Get-CodeSigningGreeting')) {
+        throw 'Example manifest exports do not match the expected module.'
+    }
+    $module = Import-Module -Name $manifestPath -Force -PassThru
+    try {
+        if ((CodeSigningExample\Get-CodeSigningGreeting) -cne 'Hello, PowerShell!' -or
+            (CodeSigningExample\Get-CodeSigningGreeting -Name 'Ada') -cne 'Hello, Ada!') {
+            throw 'Signed example module returned an unexpected greeting.'
+        }
+        $rejected = $false
+        try { CodeSigningExample\Get-CodeSigningGreeting -Name '' | Out-Null }
+        catch [System.Management.Automation.ParameterBindingException] { $rejected = $true }
+        if (-not $rejected) { throw 'Example module accepted an empty name.' }
+    } finally {
+        Remove-Module -ModuleInfo $module -Force
+    }
+    Write-Output 'PASS: example module/manifest signed and verified by the application; both tamper checks rejected; signed module imported and executed successfully. Ephemeral certificate, no TSA or trust-store changes.'
 } finally {
     $rsa.Dispose()
     if ($certificate) { $certificate.Dispose() }

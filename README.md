@@ -672,6 +672,8 @@ In the **Analysis** tab under **Approval before signing**, set the **Automatic s
 2. **Save timestamp server** – the application sends a test request (only a random hash value) and saves only if the response is valid.
 3. The setting applies from the next check-in. An empty field disables timestamps.
 
+For a self-hosted timestamp authority (TSA), see [Kili69/yeti-time-stamping](https://github.com/Kili69/yeti-time-stamping), an anonymous RFC 3161 service. For example, enter `https://tsa.example.test/tsa` and replace the example hostname with that of your installation. The endpoint must be reachable by both the web app (test request) and the signing job.
+
 [![RFC 3161 timestamp server](docs/images/configuration-timestamp-en.png)](docs/images/configuration-timestamp-en.png)
 
 If timestamping fails during signing, the file is **signed without a timestamp** and still made available; the check-in, approver and auditor pages then show a warning.
@@ -1043,6 +1045,17 @@ Get-AuthenticodeSignature .\script.signed.ps1
 Get-AuthenticodeSignature .\Example.signed.psm1
 Get-AuthenticodeSignature .\Example.signed.psd1
 ```
+
+**Test module:** [CodeSigningExample.psm1](examples/CodeSigningExample/CodeSigningExample.psm1) and its [manifest](examples/CodeSigningExample/CodeSigningExample.psd1) provide a harmless greeting function. Submit both files separately for assessment and signing. To import the signed downloads, place them together under their original filenames (`CodeSigningExample.psm1` and `CodeSigningExample.psd1`); renaming does not change the signed contents.
+
+From the repository root, try the unsigned example:
+
+```powershell
+Import-Module .\examples\CodeSigningExample\CodeSigningExample.psd1 -Force
+Get-CodeSigningGreeting -Name 'Ada'
+```
+
+Expected output: `Hello, Ada!`. The local `test:pssa` and `test:signing` tests also check this example, including signed-module import and tamper rejection, using an ephemeral test certificate without TSA or trust-store changes.
 
 **Python, Java, JavaScript** – verify the original file and signature file using the certificate's SHA-256 fingerprint. Obtain the fingerprint from the administrator through a trusted channel – **do not** take it from the signature file:
 

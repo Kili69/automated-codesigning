@@ -34,6 +34,15 @@ assert.ok(module.findings.some(item => item.ruleName === "PSAvoidUsingWriteHost"
 const manifestSource = Buffer.from("@{ ModuleVersion = '1.0.0'; FunctionsToExport = '*' }\n");
 const manifest = await scanner.analyze(manifestSource, new AbortController().signal, undefined, "example.psd1");
 assert.ok(manifest.findings.some(item => item.ruleName === "PSUseToExportFieldsInManifest"), JSON.stringify(manifest));
+for (const extension of ["psm1", "psd1"]) {
+  const filename = `CodeSigningExample.${extension}`;
+  const path = join(process.argv[1], "examples", "CodeSigningExample", filename);
+  const source = await readFile(path);
+  const result = await scanner.analyze(source, new AbortController().signal, undefined, filename);
+  assert.equal(result.engineVersion, "1.25.0");
+  assert.deepEqual(result.findings, [], JSON.stringify(result));
+  assert.deepEqual(await readFile(path), source);
+}
 await scanner.analyze(Buffer.from(`@{ Value = $(Set-Content -LiteralPath '${process.argv[3].replaceAll("'", "''")}' -Value executed) }\n`),
   new AbortController().signal, undefined, "untrusted.psd1");
 for (const filename of ["invalid.psm1", "invalid.psd1"]) {
@@ -55,7 +64,7 @@ Write-Host 'test'
     if (@($suppressed.findings | Where-Object { $_.ruleName -eq 'PSAvoidUsingWriteHost' -and $_.suppressed }).Count -ne 1) {
         throw 'Suppressed findings must also be retained.'
     }
-    Write-Host 'PASS: real pinned PSScriptAnalyzer, Node process integration and suppressed findings; source never executed.'
+    Write-Host 'PASS: real pinned PSScriptAnalyzer, example module/manifest, Node process integration and suppressed findings; source never executed.'
 } finally {
     Remove-Item -LiteralPath $directory -Recurse -Force
 }
