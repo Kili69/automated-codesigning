@@ -13,7 +13,7 @@ import { verifyDetachedSignature } from "../src/signing/detached.js";
 import { signingCertificateFixture } from "./support/signing-certificate.js";
 import { GITLEAKS_VERSION, secretReportPath, type SecretScanResult } from "../src/cloud/secret-scan.js";
 import { parseGitleaksReport } from "../src/analysis/gitleaks.js";
-import { assessmentReportPath, assessmentReportSchema, type SecurityAssessment } from "../src/cloud/security-assessment.js";
+import { ASSESSMENT_PROMPT_VERSION, assessmentReportPath, assessmentReportSchema, type SecurityAssessment } from "../src/cloud/security-assessment.js";
 import { AssessmentValidationError, FoundrySecurityAssessor, type AssessmentInput } from "../src/analysis/assessment.js";
 import { MAX_FILE_BYTES } from "../src/models.js";
 import { once } from "node:events";
@@ -429,6 +429,71 @@ test("Semgrep reports reject parser errors, skipped originals and version mismat
     { ...report, paths: { scanned: [] } }, { ...report, paths: { scanned: [input], skipped: [{ path: input }] } },
     { ...report, paths: { scanned: ["different.py"] } },
   ]) assert.throws(() => parseSemgrepReport(invalid, input));
+});
+
+test("PowerShell scripts, modules and manifests retain their format through analysis, assessment and audited Authenticode downloads", async t => {
+  const certificateFixture = await signingCertificateFixture();
+  t.after(certificateFixture.cleanup);
+  for (const [filename, code, downloadName] of [
+    ["Example.PS1", "Write-Output 'hello'\n", "Example.signed.ps1"],
+    ["Example.psm1", "function Get-Example { 'hello' }\r\nExport-ModuleMember -Function Get-Example\r\n", "Example.signed.psm1"],
+    ["Example.PSD1", "@{ RootModule = 'Example.psm1'; ModuleVersion = '1.0.0' }\n", "Example.signed.psd1"],
+  ] as const) {
+    const value = fixture();
+    const original = Buffer.from(`\ufeff${code}`);
+    let scans = 0, signs = 0;
+    const worker = new AnalysisWorker(value.store, value.queue, {
+      async analyze(bytes, _signal, version, name) {
+        scans++;
+        assert.deepEqual(bytes, original);
+        assert.equal(version, PSSA_VERSION);
+        assert.equal(name, filename);
+        return { engineVersion: PSSA_VERSION, powerShellVersion: "7.4", findings: [] };
+      },
+    }, workerId, undefined, value.secretScanner, value.assessor, {
+      async analyze() { throw new Error("PowerShell module must not be sent to Semgrep."); },
+    });
+    const upload = await value.service.checkIn(filename, original, actor, details);
+    const id = upload.manifest.id;
+    assert.equal(upload.manifest.staticAnalysis, "PSScriptAnalyzer");
+    await worker.process(message(id));
+    await worker.process(message(id));
+    assert.equal(scans, 1);
+    assert.deepEqual(value.secretInputs, [original]);
+    assert.equal(value.assessmentInputs.length, 1);
+    assert.equal(value.assessmentInputs[0]?.filename, filename);
+    assert.equal(value.assessmentInputs[0]?.code, code);
+    assert.equal(value.assessmentInputs[0]?.pssa.engine, "PSScriptAnalyzer");
+    const releases = new ReleaseService(value.service, value.store);
+    const signed = Buffer.concat([original, Buffer.from("\r\n# synthetic test signature")]);
+    const signer: ScriptSigner = {
+      async selectCertificate() { return certificateFixture.certificate; },
+      async sign(bytes, _certificate, _signal, name) {
+        signs++;
+        assert.equal(name, filename);
+        assert.deepEqual(bytes, original);
+        return signed;
+      },
+      async verify(bytes, artifact, _certificate, _signal, name) {
+        assert.equal(name, filename);
+        assert.deepEqual(bytes, original);
+        assert.deepEqual(artifact, signed);
+      },
+    };
+    await releases.process(id, signingActor, signer);
+    await releases.process(id, signingActor, signer);
+    assert.equal(signs, 1);
+    const status = await releases.getSubmission(id, actor);
+    assert.equal(status.release.state, "SIGNED");
+    assert.equal(status.release.signatureFormat, "AUTHENTICODE");
+    const download = await releases.download(id, actor);
+    assert.equal(download.filename, downloadName);
+    assert.deepEqual(download.bytes, signed);
+    await assert.rejects(releases.download(id, actor, "original"), /Separater Originaldownload/);
+    const audit = await value.service.listAudit(id);
+    assert.ok(audit.some(event => event.action === "securityAssessment.completed"));
+    assert.ok(audit.some(event => event.action === "signing.completed" && event.release?.artifactSha256 === digest(signed)));
+  }
 });
 
 test("Python, Java and JavaScript complete analysis, audited signing and byte-exact separate downloads", async t => {
@@ -2093,7 +2158,7 @@ test("AI assessment runs only after both confirmed scanner reports and binds mod
   assert.equal(report.sha256, upload.manifest.sha256);
   assert.equal(report.deployment, "code-review");
   assert.equal(report.model, "test-model-version");
-  assert.equal(report.engineVersion, "scanner-review-v7");
+  assert.equal(report.engineVersion, ASSESSMENT_PROMPT_VERSION);
   assert.equal(report.disclaimer, "Static AI assessment, not an execution or penetration test and not a security guarantee.");
   assert.equal(report.assessment.risk, "Kein Sicherheitsrisiko erkannt");
   assert.equal(report.assessment.codeDescription, "Gibt einen Text aus.");
@@ -2247,7 +2312,7 @@ test("assessment correction metadata is persisted in hash-bound reports without 
   assert.equal(report.status, "COMPLETED");
   assert.equal(report.modelAttempts, 2);
   assert.equal(report.correctedValidationFailure, "excerpt_mismatch");
-  for (const engineVersion of ["scanner-review-v1", "scanner-review-v2", "scanner-review-v3"]) {
+  for (const engineVersion of ["scanner-review-v1", "scanner-review-v2", "scanner-review-v3", "scanner-review-v7"]) {
     const historical = { ...report, engineVersion };
     delete historical.modelAttempts;
     delete historical.correctedValidationFailure;

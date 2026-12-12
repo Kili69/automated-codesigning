@@ -86,7 +86,7 @@ export class PilotNotFoundError extends Error {}
 
 export function validateCode(filename: string, bytes: Buffer, maxCharacters: number): string {
   if (!isAllowedFileName(filename)) {
-    throw new PilotInputError("Erlaubt: einfacher ASCII-Dateiname mit .ps1, .java, .py oder .js, maximal 204 Zeichen.");
+    throw new PilotInputError("Erlaubt: einfacher ASCII-Dateiname mit .ps1, .psm1, .psd1, .java, .py oder .js, maximal 204 Zeichen.");
   }
   if (!bytes.length || bytes.length > MAX_FILE_BYTES) throw new PilotInputError(`Datei muss 1 bis ${MAX_FILE_BYTES} Bytes enthalten.`);
   let code;

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Signs a PowerShell script with Authenticode using a non-exportable Azure Key Vault key, or verifies
+Signs a PowerShell script, module or data file with Authenticode using a non-exportable Azure Key Vault key, or verifies
 an existing signature.
 
 .DESCRIPTION
@@ -31,7 +31,7 @@ Any error ends the script with a terminating error (non-zero exit code); the cal
 signing as failed and nothing is released.
 
 Job description (JSON, path passed with -Job):
-    file             Path of the .ps1 file; signed in place.
+    file             Path of the .ps1, .psm1 or .psd1 file; signed in place.
     mode             "sign" or "verify".
     hashAlgorithm    Authenticode hash algorithm, e.g. "SHA256".
     certificate      Selected certificate: der (Base64), thumbprint (SHA-256, upper-case hex),

@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file. This changelog 
 
 ### Added
 
+- Support individual PowerShell script modules (`.psm1`) and module manifests/data files (`.psd1`) throughout upload, extension-aware PSScriptAnalyzer checks, secret scanning, module-aware AI assessment and embedded Authenticode signing/downloads.
 - Publish a complete, verified installation ZIP as a versioned GitHub Release after successful `main` CI, with manual recovery for missed runs and protection against overwriting existing releases.
 
 ## [1.0.0] – 2026-11-10

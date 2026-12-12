@@ -165,11 +165,15 @@ flowchart LR
 | File type | Static analysis | Signature format | Download |
 | --- | --- | --- | --- |
 | PowerShell (`.ps1`) | PSScriptAnalyzer 1.25.0 | Authenticode, embedded | `<Name>.signed.ps1` |
+| PowerShell script module (`.psm1`) | PSScriptAnalyzer 1.25.0 | Authenticode, embedded | `<Name>.signed.psm1` |
+| PowerShell module manifest/data file (`.psd1`) | PSScriptAnalyzer 1.25.0 | Authenticode, embedded | `<Name>.signed.psd1` |
 | Python (`.py`) | Semgrep 1.184.0 | detached RS256 signature | Original file + `<Name>.sig.json` |
 | Java (`.java`) | Semgrep 1.184.0 | detached RS256 signature | Original file + `<Name>.sig.json` |
 | JavaScript (`.js`) | Semgrep 1.184.0 | detached RS256 signature | Original file + `<Name>.sig.json` |
 
 **Check-in limits:** valid UTF-8, no more than **1 MiB** (1,048,576 bytes), simple ASCII filename with a maximum of 204 characters.
+
+**PowerShell modules:** submit each `.psm1` and `.psd1` file separately; module folders and ZIP packages are not supported. Static analysis, secret scanning and AI assessment cover only the submitted file, including import-time code and manifest references, not the contents of referenced modules, scripts or assemblies. Submitted modules/manifests are never imported or executed during analysis. References such as `RootModule` are not rewritten. When assembling the module, restore the original filenames of the downloaded signed files so those references still resolve; renaming alone does not change the signed contents.
 
 <details>
 <summary><b>How are large scripts analyzed?</b></summary>
@@ -1036,6 +1040,8 @@ Use only when **not switching through the web interface**. Do not run both appro
 
 ```powershell
 Get-AuthenticodeSignature .\script.signed.ps1
+Get-AuthenticodeSignature .\Example.signed.psm1
+Get-AuthenticodeSignature .\Example.signed.psd1
 ```
 
 **Python, Java, JavaScript** – verify the original file and signature file using the certificate's SHA-256 fingerprint. Obtain the fingerprint from the administrator through a trusted channel – **do not** take it from the signature file:

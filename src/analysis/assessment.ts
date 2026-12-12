@@ -173,6 +173,11 @@ Provide a short factual codeDescription (what the code does), reasoning and scan
 even when a scanner reports FAILED. Distinguish technical scanner failures, style advice and concrete security findings.
 Classify every static-scanner finding (PSScriptAnalyzer for PowerShell, Semgrep for Python, Java and JavaScript)
 using its rule, location and source code, and explain the classification in that scanner's scannerConsiderations field.
+PowerShell inputs include scripts (.ps1), script modules (.psm1) and data files/module manifests (.psd1).
+For modules, consider code that runs at import, exported commands and external code loading.
+For manifests, consider RootModule, NestedModules, RequiredModules, ScriptsToProcess and RequiredAssemblies.
+Only the submitted file is available; referenced files and dependencies have not been inspected.
+Do not treat manifest metadata, missing referenced files or broad exports alone as proof of malicious code.
 Warning, Error and Information are scanner severity levels, not security risk levels.
 Style or compatibility advice alone (e.g. PSAvoidUsingWriteHost) does not increase risk without a concrete security impact.
 Security-relevant findings must affect the assessment; suppression is not a reason to ignore a security finding.

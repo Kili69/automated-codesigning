@@ -337,8 +337,8 @@ export function cloudPage(page: CloudPage, roles: CloudActor["roles"], siteTitle
 <div class="check-in-content">
 <section id="check-in-panel" role="tabpanel" aria-labelledby="check-in-tab">
 <section aria-label="${t("Signatur anfordern", "Request signature")}">
-<h2>${t("Datei einreichen", "Submit a file")}</h2><p id="limits">${t("UTF-8: .ps1, .java, .py oder .js. Kein Code wird ausgefuehrt.", "UTF-8: .ps1, .java, .py or .js. No code is executed.")}</p>
-<label for="file">${t("Datei auswaehlen", "Select file")}</label><input id="file" type="file" accept=".ps1,.java,.py,.js">
+<h2>${t("Datei einreichen", "Submit a file")}</h2><p id="limits">${t("UTF-8: .ps1, .psm1, .psd1, .java, .py oder .js. Kein Code wird ausgefuehrt.", "UTF-8: .ps1, .psm1, .psd1, .java, .py or .js. No code is executed.")}</p>
+<label for="file">${t("Datei auswaehlen", "Select file")}</label><input id="file" type="file" accept=".ps1,.psm1,.psd1,.java,.py,.js">
 <p id="file-path" role="status" aria-live="polite" hidden></p>
 <label for="description">${t("Beschreibung", "Description")}</label><textarea id="description" rows="5" maxlength="${MAX_DESCRIPTION_LENGTH}" required></textarea>
 <label for="department">${t("Abteilung", "Department")}</label><input id="department" type="text" maxlength="${MAX_DEPARTMENT_LENGTH}" required>

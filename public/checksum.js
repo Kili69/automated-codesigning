@@ -44,8 +44,8 @@ button.addEventListener("click", () => {
     result.textContent = t("Bitte eine nicht leere Datei mit maximal 1.048.576 Bytes (1 MiB) auswaehlen.", "Select a non-empty file of at most 1,048,576 bytes (1 MiB).");
     return;
   }
-  if (file.name.length > 204 || !/^[a-zA-Z0-9][a-zA-Z0-9._ -]{0,199}\.(ps1|java|py|js)$/i.test(file.name)) {
-    result.textContent = t("Ungueltiger Dateiname. Erlaubt sind einfache ASCII-Dateinamen mit .ps1, .java, .py oder .js.", "Invalid filename. Simple ASCII filenames ending in .ps1, .java, .py or .js are allowed.");
+  if (file.name.length > 204 || !/^[a-zA-Z0-9][a-zA-Z0-9._ -]{0,199}\.(ps1|psm1|psd1|java|py|js)$/i.test(file.name)) {
+    result.textContent = t("Ungueltiger Dateiname. Erlaubt sind einfache ASCII-Dateinamen mit .ps1, .psm1, .psd1, .java, .py oder .js.", "Invalid filename. Simple ASCII filenames ending in .ps1, .psm1, .psd1, .java, .py or .js are allowed.");
     return;
   }
   button.disabled = true;

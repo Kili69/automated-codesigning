@@ -2,7 +2,7 @@ import { createHash, X509Certificate } from "node:crypto";
 import { execFile } from "node:child_process";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import type { TokenCredential } from "@azure/identity";
 import { z } from "zod";
 import { validateCodeSigning, openssl } from "../cloud/certificates.js";
@@ -15,6 +15,7 @@ import { requestTimestamp, timestampFailure } from "../cloud/timestamp.js";
 import { scannerEnvironment } from "../analysis/process.js";
 import { detachedSignatureSchema, verifyDetachedSignature } from "./detached.js";
 import { signatureAlgorithmForKeyType, signatureAlgorithmForPublicKey, supportedSigningKeyRequirements, type SignatureAlgorithm } from "./algorithms.js";
+import { isPowerShellFileName } from "../models.js";
 
 function certificateAlgorithm(der: string): SignatureAlgorithm {
   const algorithm = signatureAlgorithmForPublicKey(new X509Certificate(Buffer.from(der, "base64")).publicKey);
@@ -134,7 +135,7 @@ export class AuthenticodeSigner implements ScriptSigner {
       return algorithm;
   }
   private async run(original: Buffer, signed: Buffer | undefined, certificate: SigningCertificate, signal: AbortSignal,
-    timestampUrl?: string): Promise<{ bytes: Buffer; timestamp?: TimestampOutcome }> {
+    filename: string, timestampUrl?: string): Promise<{ bytes: Buffer; timestamp?: TimestampOutcome }> {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(original);
     if (/# SIG # (?:Begin|End) signature block/i.test(text) || text.includes("\0")) throw new Error("Bereits signiertes oder mehrdeutiges Original abgelehnt.");
     const algorithm = signed ? certificateAlgorithm(certificate.der) : await this.confirmCertificate(certificate);
@@ -142,7 +143,7 @@ export class AuthenticodeSigner implements ScriptSigner {
     const authority = !signed && timestampUrl !== undefined ? timestampUrlSchema.parse(timestampUrl) : undefined;
     const directory = await mkdtemp(join(tmpdir(), "codesigning-"));
     try {
-      const file = join(directory, "script.ps1");
+      const file = join(directory, `script${extname(filename).toLowerCase()}`);
       const job = join(directory, "job.json");
       const outcome = join(directory, "timestamp.json");
       await writeFile(file, signed ?? original, { mode: 0o600 });
@@ -182,8 +183,8 @@ export class AuthenticodeSigner implements ScriptSigner {
   }
   async sign(original: Buffer, certificate: SigningCertificate, signal: AbortSignal, filename = "script.ps1",
     timestampUrl?: string): Promise<SignedArtifact> {
-    if (filename.toLowerCase().endsWith(".ps1")) {
-      const output = await this.run(original, undefined, certificate, signal, timestampUrl);
+    if (isPowerShellFileName(filename)) {
+      const output = await this.run(original, undefined, certificate, signal, filename, timestampUrl);
       return output.timestamp ? output : output.bytes;
     }
     if (!/\.(py|java|js)$/i.test(filename)) throw new Error("Nicht unterstuetztes Signaturformat.");
@@ -230,7 +231,7 @@ export class AuthenticodeSigner implements ScriptSigner {
   }
   async verify(original: Buffer, signed: Buffer, certificate: SigningCertificate, signal: AbortSignal, filename = "script.ps1"): Promise<void> {
     signal.throwIfAborted();
-    if (filename.toLowerCase().endsWith(".ps1")) await this.run(original, signed, certificate, signal);
+    if (isPowerShellFileName(filename)) await this.run(original, signed, certificate, signal, filename);
     else if (/\.(py|java|js)$/i.test(filename)) verifyDetachedSignature(original, signed, certificate);
     else throw new Error("Nicht unterstuetztes Signaturformat.");
   }

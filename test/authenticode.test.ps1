@@ -13,15 +13,22 @@ try {
     $request.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new(
         [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature, $true))
     $certificate = $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-1), [DateTimeOffset]::UtcNow.AddDays(1))
-    $cases = @("Write-Output 'test'", "Write-Output 'test'`n", "# Gruesse`r`nWrite-Output 'Grüße'`r`n")
+    $cases = @(
+        @{ extension = '.ps1'; source = "# Grüße`nWrite-Output 'test'" }
+        @{ extension = '.psm1'; source = "# Grüße`nfunction Get-Example { 'hello' }`nExport-ModuleMember -Function Get-Example" }
+        @{ extension = '.psd1'; source = "# Grüße`n@{ RootModule = 'Example.psm1'; ModuleVersion = '1.0.0' }" }
+    )
     $count = 0
-    foreach ($source in $cases) {
+    foreach ($case in $cases) {
+      foreach ($newline in @('', "`n", "`r`n")) {
+        $lineEnding = if ($newline -eq "`r`n") { "`r`n" } else { "`n" }
+        $source = $case.source.Replace("`n", $lineEnding) + $newline
         foreach ($bom in @($false, $true)) {
-            $path = Join-Path $directory 'script.ps1'
+            $path = Join-Path $directory "script$($case.extension)"
             $encoding = [Text.UTF8Encoding]::new($bom)
             [IO.File]::WriteAllText($path, $source, $encoding)
             $original = [IO.File]::ReadAllBytes($path)
-            $originalPath = Join-Path $directory 'original.ps1'
+            $originalPath = Join-Path $directory "original$($case.extension)"
             [IO.File]::WriteAllBytes($originalPath, $original)
             Set-OpenAuthenticodeSignature -LiteralPath $path -Certificate $certificate -HashAlgorithm SHA256 -IncludeOption EndCertOnly
             $signed = [IO.File]::ReadAllBytes($path)
@@ -54,6 +61,7 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Node signing adapter accepted a tampered signature.' }
             $count++
         }
+      }
     }
     Write-Output "Authenticode: $count UTF-8/BOM/newline round trips and $count tamper rejections passed; no submitted code executed."
 } finally {

@@ -2,9 +2,9 @@ import { z } from "zod";
 import { securityRiskLevels, securityRiskSchema } from "../risk-levels.js";
 
 export const assessmentEngine = "AzureAIFoundry";
-export const ASSESSMENT_PROMPT_VERSION = "scanner-review-v7";
+export const ASSESSMENT_PROMPT_VERSION = "scanner-review-v8";
 export const assessmentDisclaimer = "Static AI assessment, not an execution or penetration test and not a security guarantee.";
-const promptVersionSchema = z.enum(["scanner-review-v1", "scanner-review-v2", "scanner-review-v3", "scanner-review-v4", "scanner-review-v5", "scanner-review-v6", ASSESSMENT_PROMPT_VERSION]);
+const promptVersionSchema = z.enum(["scanner-review-v1", "scanner-review-v2", "scanner-review-v3", "scanner-review-v4", "scanner-review-v5", "scanner-review-v6", "scanner-review-v7", ASSESSMENT_PROMPT_VERSION]);
 export const MAX_ASSESSMENT_CHUNKS = 64;
 export const assessmentValidationFailures = [
   "invalid_json", "invalid_schema", "incomplete_scanners", "risk_inconsistent",

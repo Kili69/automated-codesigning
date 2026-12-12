@@ -244,7 +244,7 @@ test("checksum test endpoint is disabled by default", async () => {
 
 test("local checksum hashes original bytes for every allowed extension", async () => {
   await withServer(async baseUrl => {
-    for (const filename of ["script.ps1", "Main.java", "script.py", "SCRIPT.PS1"]) {
+    for (const filename of ["script.ps1", "module.psm1", "module.psd1", "MODULE.PSM1", "MODULE.PSD1", "Main.java", "script.py", "SCRIPT.PS1"]) {
       const bytes = Buffer.from([0xef, 0xbb, 0xbf, 0x61, 0x0d, 0x0a, 0x00, 0xff]);
       const response = await fetch(`${baseUrl}/api/test/checksum`, {
         method: "POST",
@@ -286,7 +286,8 @@ test("local checksum enforces exact size boundary and rejects empty files", asyn
 
 test("local checksum rejects unsafe names, body types, compression and foreign origins", async () => {
   await withServer(async baseUrl => {
-    for (const filename of ["../test.py", "C:\\test.py", "test.exe", ".py", "a".repeat(205) + ".py", "a".repeat(200) + ".java"]) {
+    for (const filename of ["../test.py", "C:\\test.py", "../module.psm1", "C:\\module.psd1", "module.psm1.exe",
+      "test.exe", ".py", ".psm1", ".psd1", "a".repeat(205) + ".py", "a".repeat(200) + ".java", "a".repeat(200) + ".psm1"]) {
       const response = await fetch(`${baseUrl}/api/test/checksum`, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream", "X-File-Name": filename },
@@ -517,7 +518,9 @@ test("security fixtures follow slide policy without executing or analyzing submi
     assert.deepEqual(events.at(-1)?.security, report);
     assert.ok(events.slice(2).every(event => event.commitId === result.commitId));
   }
-  for (const [filename, scanner] of [["test.ps1", "PSScriptAnalyzer + Risiko-Regeln"], ["Test.java", "Java SAST / CodeQL"]]) {
+  for (const [filename, scanner] of [["test.ps1", "PSScriptAnalyzer + Risiko-Regeln"],
+    ["module.psm1", "PSScriptAnalyzer + Risiko-Regeln"], ["module.PSD1", "PSScriptAnalyzer + Risiko-Regeln"],
+    ["Test.java", "Java SAST / CodeQL"]]) {
     assert.ok(filename && scanner);
     const result = await simulation.submit(filename, Buffer.from("abc"));
     assert.equal(result.security?.checks[0]?.name, scanner);

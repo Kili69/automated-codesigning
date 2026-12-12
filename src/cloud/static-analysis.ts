@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { actorSchema } from "./auth.js";
+import { isPowerShellFileName } from "../models.js";
 import { baselineScannerVersions, scannerVersionSchema, type ScannerVersions } from "../scanner-models.js";
 
 export const PSSA_VERSION = baselineScannerVersions.PSScriptAnalyzer;
@@ -8,7 +9,7 @@ export const SEMGREP_VERSION = baselineScannerVersions.Semgrep;
 export const sourceAnalysisEngine = "Semgrep";
 export const staticEngineSchema = z.enum([analysisEngine, sourceAnalysisEngine]);
 export function staticAnalysisFor(filename: string, versions: ScannerVersions = baselineScannerVersions) {
-  return filename.toLowerCase().endsWith(".ps1")
+  return isPowerShellFileName(filename)
     ? { engine: analysisEngine, engineVersion: versions.PSScriptAnalyzer }
     : { engine: sourceAnalysisEngine, engineVersion: versions.Semgrep };
 }

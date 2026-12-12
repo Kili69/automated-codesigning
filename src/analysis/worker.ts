@@ -337,7 +337,7 @@ export class AnalysisWorker {
           await this.audit(request, "staticAnalysis.started");
           const manifest = manifestSchema.parse(JSON.parse((await this.store.get("manifests", `${id}.json`)).toString()));
           let result: AnalyzerResult;
-          if (request.engine === analysisEngine) result = await this.analyzer.analyze(original, controller.signal, request.engineVersion);
+          if (request.engine === analysisEngine) result = await this.analyzer.analyze(original, controller.signal, request.engineVersion, manifest.filename);
           else if (this.sourceAnalyzer) result = await this.sourceAnalyzer.analyze(original, controller.signal, manifest.filename, request.engineVersion);
           else throw new Error("Semgrep ist fuer diesen Auftrag nicht konfiguriert.");
           ensureLease();

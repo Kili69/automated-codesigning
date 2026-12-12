@@ -8,9 +8,9 @@ export function renderPage(page: "check-in" | "audit" | "approvals", localUpload
       <p>${simulateWorkflow
         ? t("SIMULATION: Datei, Commit und Audit bleiben nur im Arbeitsspeicher bis zum Serverneustart. Kein echtes GitHub oder Azure. Benutzer nicht authentifiziert.", "SIMULATION: file, commit and audit remain only in memory until the server restarts. No real GitHub or Azure. Users are not authenticated.")
         : t("Kein Check-in: Die Datei wird nur im Arbeitsspeicher verarbeitet, nicht gespeichert und nicht an GitHub oder Azure uebertragen. Keine Anmeldung im lokalen Testmodus.", "Not a check-in: the file is processed only in memory, not stored or sent to GitHub or Azure. No sign-in in local test mode.")}</p>
-      <p>${t("Genau eine .ps1-, .java-, .py- oder .js-Datei, maximal 1.048.576 Bytes (1 MiB).\n      Dateinamen bitte nur mit ASCII-Buchstaben, Ziffern, Leerzeichen, Punkt, Bindestrich oder Unterstrich.", "Exactly one .ps1, .java, .py or .js file, maximum 1,048,576 bytes (1 MiB). Filenames may contain only ASCII letters, digits, spaces, periods, hyphens or underscores.")}</p>
+      <p>${t("Genau eine .ps1-, .psm1-, .psd1-, .java-, .py- oder .js-Datei, maximal 1.048.576 Bytes (1 MiB).\n      Dateinamen bitte nur mit ASCII-Buchstaben, Ziffern, Leerzeichen, Punkt, Bindestrich oder Unterstrich.", "Exactly one .ps1, .psm1, .psd1, .java, .py or .js file, maximum 1,048,576 bytes (1 MiB). Filenames may contain only ASCII letters, digits, spaces, periods, hyphens or underscores.")}</p>
       <label for="file">${t("Datei auswaehlen", "Select file")}</label>
-      <input id="file" type="file" accept=".ps1,.java,.py,.js">
+      <input id="file" type="file" accept=".ps1,.psm1,.psd1,.java,.py,.js">
       ${simulateWorkflow ? `<label for="security-scenario">${t("Security-Testszenario (keine echte Codeanalyse)", "Security test scenario (not real code analysis)")}</label>
       <select id="security-scenario">
         <option value="standard">${t("Standard Approval (simuliert LOW)", "Standard Approval (simulated LOW)")}</option>
@@ -30,9 +30,9 @@ export function renderPage(page: "check-in" | "audit" | "approvals", localUpload
       ${simulateWorkflow ? '<pre id="security-result" role="status" aria-live="polite"></pre>' : ""}
       <script type="module" src="/checksum.js"></script>`
     : `<h1>Check-in</h1>
-      <p>${t("Vorgesehen: genau eine .ps1-, .java-, .py- oder .js-Datei, maximal 1.048.576 Bytes (1 MiB).", "Planned: exactly one .ps1, .java, .py or .js file, maximum 1,048,576 bytes (1 MiB).")}</p>
+      <p>${t("Vorgesehen: genau eine .ps1-, .psm1-, .psd1-, .java-, .py- oder .js-Datei, maximal 1.048.576 Bytes (1 MiB).", "Planned: exactly one .ps1, .psm1, .psd1, .java, .py or .js file, maximum 1,048,576 bytes (1 MiB).")}</p>
       <label for="file">${t("Datei (noch nicht verfügbar)", "File (not yet available)")}</label>
-      <input id="file" type="file" accept=".ps1,.java,.py,.js" disabled>
+      <input id="file" type="file" accept=".ps1,.psm1,.psd1,.java,.py,.js" disabled>
       <button type="button" disabled>${t("Einreichen – noch nicht verfügbar", "Submit - not yet available")}</button>
       <p>${t("Die Rolle Submitter wird künftig über Microsoft Entra ID geprüft.\n      Aktuell werden keine Dateien angenommen oder übertragen.", "The Submitter role will be checked through Microsoft Entra ID. No files are currently accepted or transferred.")}</p>`
     : page === "approvals" ? `<h1>Codesigning Approvals</h1>

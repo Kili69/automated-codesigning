@@ -27,6 +27,22 @@ assert.ok(result.findings.some(item => item.ruleName === "PSAvoidUsingWriteHost"
 assert.deepEqual(await readFile(process.argv[2]), source);
 await assert.rejects(access(process.argv[3]), {code: "ENOENT"});
 assert.deepEqual((await new PowerShellAnalyzer().analyze(Buffer.from("param()\n"), new AbortController().signal)).findings, []);
+const scanner = new PowerShellAnalyzer();
+const moduleSource = Buffer.from(`Set-Content -LiteralPath '${process.argv[3].replaceAll("'", "''")}' -Value executed\nWrite-Host 'test'\n`);
+const module = await scanner.analyze(moduleSource, new AbortController().signal, undefined, "example.PSM1");
+assert.ok(module.findings.some(item => item.ruleName === "PSAvoidUsingWriteHost"));
+const manifestSource = Buffer.from("@{ ModuleVersion = '1.0.0'; FunctionsToExport = '*' }\n");
+const manifest = await scanner.analyze(manifestSource, new AbortController().signal, undefined, "example.psd1");
+assert.ok(manifest.findings.some(item => item.ruleName === "PSUseToExportFieldsInManifest"), JSON.stringify(manifest));
+await scanner.analyze(Buffer.from(`@{ Value = $(Set-Content -LiteralPath '${process.argv[3].replaceAll("'", "''")}' -Value executed) }\n`),
+  new AbortController().signal, undefined, "untrusted.psd1");
+for (const filename of ["invalid.psm1", "invalid.psd1"]) {
+  const invalid = await scanner.analyze(Buffer.from("@{\n"), new AbortController().signal, undefined, filename);
+  assert.ok(invalid.findings.some(item => item.severity === "ParseError"), JSON.stringify(invalid));
+}
+await assert.rejects(scanner.analyze(Buffer.from("print('hello')"), new AbortController().signal, undefined, "source.py"),
+  /nicht unterstuetztes Dateiformat/);
+await assert.rejects(access(process.argv[3]), {code: "ENOENT"});
 '@
     & node --input-type=module -e $nodeTest $root $input $marker
     if ($LASTEXITCODE -ne 0) { throw 'Node-to-PowerShell analyzer integration failed.' }

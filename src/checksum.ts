@@ -34,7 +34,7 @@ export function createChecksumRouter(simulation?: SubmissionSimulation) {
     }
     const filename = request.headers["x-file-name"];
     if (!isAllowedFileName(filename)) {
-      response.status(400).json({ error: "invalid_filename", message: "Erlaubt: .ps1, .java, .py, .js; einfacher Dateiname ohne Pfad, maximal 204 Zeichen." });
+      response.status(400).json({ error: "invalid_filename", message: "Erlaubt: .ps1, .psm1, .psd1, .java, .py, .js; einfacher Dateiname ohne Pfad, maximal 204 Zeichen." });
       return;
     }
     next();

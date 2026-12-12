@@ -1,10 +1,15 @@
 export const MAX_FILE_BYTES = 1_048_576;
-export const ALLOWED_EXTENSIONS = [".ps1", ".java", ".py", ".js"] as const;
+export const POWERSHELL_EXTENSIONS = [".ps1", ".psm1", ".psd1"] as const;
+export const ALLOWED_EXTENSIONS = [...POWERSHELL_EXTENSIONS, ".java", ".py", ".js"] as const;
 export const SUBMISSION_REPOSITORY = "Kili69/automated-codesigning-submissions";
 
 export function isAllowedFileName(value: unknown): value is string {
   return typeof value === "string" && value.length <= 204
-    && /^[a-zA-Z0-9][a-zA-Z0-9._ -]{0,199}\.(ps1|java|py|js)$/i.test(value);
+    && /^[a-zA-Z0-9][a-zA-Z0-9._ -]{0,199}\.(ps1|psm1|psd1|java|py|js)$/i.test(value);
+}
+
+export function isPowerShellFileName(filename: string): boolean {
+  return POWERSHELL_EXTENSIONS.some(extension => filename.toLowerCase().endsWith(extension));
 }
 
 export type AppRole = "Submitter" | "Audit.Reader";

@@ -202,6 +202,30 @@ test("all four exact risk labels are accepted; proven risk requires a concrete s
   }
 });
 
+test("module assessments preserve filenames and require import and manifest review without assuming dependency coverage", async () => {
+  for (const [filename, code] of [
+    ["Example.psm1", "function Get-Example { 'hello' }\nExport-ModuleMember -Function Get-Example\n"],
+    ["Example.psd1", "@{ RootModule = 'Example.psm1'; ScriptsToProcess = @('startup.ps1'); ModuleVersion = '1.0.0' }\n"],
+  ] as const) {
+    const data = { ...input(code), filename };
+    let calls = 0;
+    const result = await new FoundrySecurityAssessor(config, credential, async (_url, init) => {
+      calls++;
+      const body = JSON.parse(String(init?.body));
+      const context = JSON.parse(body.messages[1].content);
+      assert.equal(context.filename, filename);
+      assert.equal(context.sourceCode, code);
+      assert.ok(context.scanners.PSScriptAnalyzer);
+      assert.match(body.messages[0].content, /code that runs at import, exported commands and external code loading/);
+      assert.match(body.messages[0].content, /RootModule, NestedModules, RequiredModules, ScriptsToProcess and RequiredAssemblies/);
+      assert.match(body.messages[0].content, /referenced files and dependencies have not been inspected/);
+      return Response.json(envelope(assessment()));
+    }).assess(data, new AbortController().signal);
+    assert.equal(calls, 1);
+    assert.equal(result.assessment.risk, securityRiskLevels[0]);
+  }
+});
+
 test("exact code excerpts preserve leading and trailing source whitespace", async () => {
   const excerpt = "  Invoke-Expression $untrustedInput  ";
   const value = assessment(securityRiskLevels[3]);

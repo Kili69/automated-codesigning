@@ -165,11 +165,15 @@ flowchart LR
 | Dateityp | Statische Analyse | Signaturformat | Download |
 | --- | --- | --- | --- |
 | PowerShell (`.ps1`) | PSScriptAnalyzer 1.25.0 | Authenticode, eingebettet | `<Name>.signed.ps1` |
+| PowerShell-Skriptmodul (`.psm1`) | PSScriptAnalyzer 1.25.0 | Authenticode, eingebettet | `<Name>.signed.psm1` |
+| PowerShell-Modulmanifest/Datendatei (`.psd1`) | PSScriptAnalyzer 1.25.0 | Authenticode, eingebettet | `<Name>.signed.psd1` |
 | Python (`.py`) | Semgrep 1.184.0 | separate RS256-Signatur | Originaldatei + `<Name>.sig.json` |
 | Java (`.java`) | Semgrep 1.184.0 | separate RS256-Signatur | Originaldatei + `<Name>.sig.json` |
 | JavaScript (`.js`) | Semgrep 1.184.0 | separate RS256-Signatur | Originaldatei + `<Name>.sig.json` |
 
 **Grenzen für den Check-in:** gültiges UTF-8, höchstens **1 MiB** (1.048.576 Bytes), einfacher ASCII-Dateiname mit maximal 204 Zeichen.
+
+**PowerShell-Module:** Jede `.psm1`- und `.psd1`-Datei einzeln einreichen; Modulordner und ZIP-Pakete werden nicht unterstützt. Statische Analyse, Secret-Scan und KI-Bewertung erfassen nur die eingereichte Datei, einschließlich Import-Code und Manifestverweisen, nicht den Inhalt referenzierter Module, Skripte oder Assemblies. Eingereichte Module/Manifeste werden bei der Analyse nie importiert oder ausgeführt. Verweise wie `RootModule` werden nicht umgeschrieben. Beim Zusammenstellen des Moduls die heruntergeladenen signierten Dateien wieder auf ihre ursprünglichen Dateinamen umbenennen, damit diese Verweise aufgelöst werden; reines Umbenennen verändert den signierten Inhalt nicht.
 
 <details>
 <summary><b>Wie werden große Skripte analysiert?</b></summary>
@@ -1036,6 +1040,8 @@ Nur verwenden, wenn die Umstellung **nicht über die Weboberfläche** erfolgt. D
 
 ```powershell
 Get-AuthenticodeSignature .\script.signed.ps1
+Get-AuthenticodeSignature .\Example.signed.psm1
+Get-AuthenticodeSignature .\Example.signed.psd1
 ```
 
 **Python, Java, JavaScript** – Originaldatei und Signaturdatei mit dem SHA-256-Fingerabdruck des Zertifikats prüfen. Den Fingerabdruck über einen vertrauenswürdigen Kanal vom Administrator beziehen – **nicht** aus der Signaturdatei übernehmen:

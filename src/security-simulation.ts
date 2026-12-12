@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { SimulationManifest } from "./submission-simulation.js";
+import { isPowerShellFileName } from "./models.js";
 
 export const SECURITY_SCENARIOS = [
   "standard", "ai-medium", "ai-high", "ai-critical", "sast-high", "sast-critical",
@@ -85,7 +86,7 @@ export function simulateSecurity(
   const staticBlocked = !snapshotVerified || scenario === "incomplete" ||
     findings.some(f => f.category !== "sast" || f.severity === "CRITICAL");
   const risk = staticBlocked ? null : scenario === "ai-medium" ? "MEDIUM" : scenario === "ai-high" ? "HIGH" : scenario === "ai-critical" ? "CRITICAL" : "LOW";
-  const languageScanner = manifest.filename.toLowerCase().endsWith(".ps1") ? "PSScriptAnalyzer + Risiko-Regeln"
+  const languageScanner = isPowerShellFileName(manifest.filename) ? "PSScriptAnalyzer + Risiko-Regeln"
     : manifest.filename.toLowerCase().endsWith(".js") ? "JavaScript SAST"
       : manifest.filename.toLowerCase().endsWith(".py") ? "Bandit" : "Java SAST / CodeQL";
   const checks: SecurityReport["checks"] = [

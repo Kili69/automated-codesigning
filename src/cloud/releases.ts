@@ -10,7 +10,7 @@ import { automaticSigningModeSchema, isAutomaticallyApprovableRisk, resolveAutom
   securityRiskLevels, type AutomaticSigningMode } from "../risk-levels.js";
 import { releaseAuditSchema, timestampOutcomeSchema, type ReleaseView, type TimestampOutcome } from "../release-models.js";
 import { staticReportPath } from "./static-analysis.js";
-import { isAllowedFileName } from "../models.js";
+import { isAllowedFileName, isPowerShellFileName } from "../models.js";
 import { verifyDetachedSignature } from "../signing/detached.js";
 import { PolicyUnavailableError, type AccessPolicyReader } from "./access-policy.js";
 import type { ReleaseEmailOutcome, ReleasePendingApproval } from "../email-models.js";
@@ -67,7 +67,7 @@ export interface ScriptSigner {
   sign(original: Buffer, certificate: SigningCertificate, signal: AbortSignal, filename?: string, timestampUrl?: string): Promise<SignedArtifact>;
   verify(original: Buffer, signed: Buffer, certificate: SigningCertificate, signal: AbortSignal, filename?: string): Promise<void>;
 }
-const signatureFormat = (filename: string) => filename.toLowerCase().endsWith(".ps1") ? "AUTHENTICODE" : "DETACHED";
+const signatureFormat = (filename: string) => isPowerShellFileName(filename) ? "AUTHENTICODE" : "DETACHED";
 const artifactPath = (id: string, format: string) => `${id}/${format === "AUTHENTICODE" ? "script.ps1" : "signature.json"}`;
 type Decision = z.infer<typeof decisionSchema>;
 type ReleaseAction = "approval.started" | "approval.automatic" | "approval.approved" | "approval.denied"
@@ -376,7 +376,7 @@ export class ReleaseService {
     const bytes = await this.store.get("signed", artifactPath(id, result.signatureFormat));
     if (!result || digest(bytes) !== result.artifactSha256) throw new Error("Download-Integritaetspruefung fehlgeschlagen.");
     return { bytes, filename: result.signatureFormat === "AUTHENTICODE"
-      ? evidence.manifest.filename.replace(/\.ps1$/i, ".signed.ps1") : `${evidence.manifest.filename}.sig.json` };
+      ? evidence.manifest.filename.replace(/\.(ps1|psm1|psd1)$/i, extension => `.signed${extension.toLowerCase()}`) : `${evidence.manifest.filename}.sig.json` };
   }
 
   /**

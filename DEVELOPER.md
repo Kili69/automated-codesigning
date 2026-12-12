@@ -130,7 +130,7 @@ Identity separation is intentional:
 
 ### Input bounds
 
-The original must contain 1-1,048,576 bytes of valid, nonempty UTF-8 source, without NUL characters. Filenames are simple ASCII names of at most 204 characters with `.ps1`, `.py`, `.java` or `.js`, not directory paths. Description is required (1-4,000 characters); department is required, single-line and at most 120 characters.
+The original must contain 1-1,048,576 bytes of valid, nonempty UTF-8 source, without NUL characters. Filenames are simple ASCII names of at most 204 characters with `.ps1`, `.psm1`, `.psd1`, `.py`, `.java` or `.js`, not directory paths. Description is required (1-4,000 characters); department is required, single-line and at most 120 characters.
 
 The asynchronous JSON body is bounded to twice the original-byte limit to accommodate Base64 and metadata; decoding must round-trip to the canonical Base64 string. These transport limits are distinct from the 24,000-character AI section limit and the legacy synchronous review limit.
 
@@ -257,7 +257,7 @@ Cloud readiness includes a small Foundry review cached for 60 seconds, not just 
 
 [AnalysisWorker](src/analysis/worker.ts) verifies original hash, size, tenant/request identity and upload completion before scanning. It routes PowerShell to [PSScriptAnalyzer](src/analysis/powershell.ts), and Python/Java/JavaScript to [Semgrep](src/analysis/semgrep.ts). [Gitleaks](src/analysis/gitleaks.ts) scans every supported language.
 
-- PSScriptAnalyzer uses pinned modules, standard rules, a 45-second process limit, bounded output and at most 1,000 findings.
+- PSScriptAnalyzer uses pinned modules, standard rules, a 45-second process limit, bounded output and at most 1,000 findings. Scripts (`.ps1`), script modules (`.psm1`) and module manifests/data files (`.psd1`) retain their extension in isolated temporary inputs so module/manifest-specific rules apply. Submitted modules and manifests are never imported or executed.
 - Semgrep uses repository-maintained local rules, no remote registry/Pro engine/telemetry and no `nosemgrep` bypass; the process limit is 60 seconds. Partial scans and parse errors cannot masquerade as clean results.
 - Gitleaks scans source rather than Git history, runs without baseline or allow-comment bypasses, and redacts output. Persisted findings contain rule IDs and positions, not secret values.
 - [scannerEnvironment](src/analysis/process.ts) copies an explicit OS/tooling environment allowlist. It must not be changed to pass the entire worker environment to tools inspecting untrusted source.
@@ -276,6 +276,8 @@ The model sees untrusted source as data, not instructions. The system prompt dis
 - no finding outranks the overall risk;
 - missing scanners prohibit the lowest risk;
 - the highest level needs a concrete equally rated finding with sufficient excerpt/explanation evidence.
+
+Prompt `scanner-review-v8` adds module import/export and manifest-reference considerations. Only the submitted file is assessed; references such as `RootModule`, `NestedModules`, `RequiredModules`, `ScriptsToProcess` and `RequiredAssemblies` do not imply that their targets have been inspected. Missing references or broad exports alone are not proof of malicious code. Historical prompt versions, including `scanner-review-v7`, remain readable without rewriting stored evidence.
 
 New narrative fields, corrections, disclaimers and aggregate prose are English regardless of the DE/EN UI. Fixed risk enum strings and literal source excerpts are not translated.
 
@@ -325,7 +327,7 @@ A bound expired/deleted/disabled/unusable certificate produces a final `SigningC
 
 ### Signature formats and recovery
 
-- PowerShell uses OpenAuthenticode in [sign.ps1](worker/signing/sign.ps1). Only an appended signature block is permitted; original bytes must be unchanged. An already signed/ambiguous original is rejected.
+- PowerShell (`.ps1`, `.psm1`, `.psd1`) uses OpenAuthenticode in [sign.ps1](worker/signing/sign.ps1), preserving the extension in the temporary signing/verification file and `<Name>.signed.<extension>` download. Only an appended signature block is permitted; original bytes must be unchanged. An already signed/ambiguous original is rejected. The internal `signed/<id>/script.ps1` Blob key remains unchanged for all Authenticode artifacts to preserve the existing storage protocol; it is not the download filename. Module files are submitted individually, not as folders/archives, and manifest references are never rewritten.
 - Python, Java and JavaScript use a detached `codesigning-detached-v1` JSON artifact. Key Vault signs using the selected registry algorithm; the current registry permits RS256 with RSA keys of at least 2048 bits.
 - Both newly generated and previously stored artifacts are verified against the original and bound certificate. Recovery reuses and checks an existing artifact rather than signing again.
 - `result.json` and its completion audit are required before downloads. A failed audit after storage must not cause another cryptographic operation on retry.

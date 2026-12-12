@@ -209,8 +209,8 @@ async function start(): Promise<void> {
   let nextHistory: string | null = null;
   const historyItems = new Map<string, CheckInListItem>();
   const limits = optionalElement("limits", HTMLParagraphElement);
-  if (limits) limits.textContent = t("UTF-8: .ps1, .java, .py oder .js; maximal 1 MiB (1.048.576 Bytes). Grosse Skripte werden vollstaendig in ueberlappenden Abschnitten analysiert und benoetigen eine manuelle Freigabe. Kein Code wird ausgefuehrt oder gekuerzt.",
-    "UTF-8: .ps1, .java, .py or .js; maximum 1 MiB (1,048,576 bytes). Large scripts are analysed in full in overlapping sections and require manual approval. No code is executed or truncated.");
+  if (limits) limits.textContent = t("UTF-8: .ps1, .psm1, .psd1, .java, .py oder .js; maximal 1 MiB (1.048.576 Bytes). Grosse Skripte werden vollstaendig in ueberlappenden Abschnitten analysiert und benoetigen eine manuelle Freigabe. Kein Code wird ausgefuehrt oder gekuerzt.",
+    "UTF-8: .ps1, .psm1, .psd1, .java, .py or .js; maximum 1 MiB (1,048,576 bytes). Large scripts are analysed in full in overlapping sections and require manual approval. No code is executed or truncated.");
   function updateControls(): void {
     if (submit) submit.disabled = submitting || !roles.includes("Submitter") || !requestor?.value
       || !file?.files?.length || !description?.value.trim() || !department?.value.trim();
